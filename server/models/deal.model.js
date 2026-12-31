@@ -140,7 +140,7 @@ const dealSchema = new mongoose.Schema({
 });
 
 // Pre-save hook to populate dealCode and calculate impact metrics
-dealSchema.pre('save', function(next) {
+dealSchema.pre('save', function() {
   if (!this.dealCode) {
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     this.dealCode = `DL-2026-${randomSuffix}`;
@@ -162,7 +162,6 @@ dealSchema.pre('save', function(next) {
     this.verification.digitalCertificateHash = crypto.createHash('sha256').update(rawStamp).digest('hex');
   }
 
-  next();
 });
 
 module.exports = mongoose.model('Deal', dealSchema);

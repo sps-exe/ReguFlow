@@ -1,82 +1,60 @@
-# Phenix / Project ReguFlow 🌿🔄
-> **Viksit Bharat 2026 Showcase**: End-to-End B2B Circular Economy Platform for Industrial Byproduct Matching, Resource Exchange, and Impact Analytics.
+# ReguFlow: one factory's waste, another's raw material
 
-[![Node.js](https://img.shields.io/badge/Node.js-v24.0.0+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Database](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Architecture](https://img.shields.io/badge/Zero--External--Dependencies-Native%20StdLib-blueviolet)](#architecture--technology-stack)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Tests](https://github.com/sps-exe/ReguFlow/actions/workflows/test.yml/badge.svg)](https://github.com/sps-exe/ReguFlow/actions/workflows/test.yml)
 
----
+A steel plant pays to dump slag. A cement plant nearby pays to buy the same kind of material. **ReguFlow finds that pair**, ranks it by how good the fit is, and tracks the deal from offer to delivery, with the estimated CO₂ it saves.
 
-## 1. Project Overview
+![The marketplace: surplus byproducts and material needs, with totals for waste diverted and CO2 avoided.](docs/marketplace.png)
 
-**Phenix / Project ReguFlow** is an enterprise-grade industrial symbiosis and circular economy exchange engineered to accelerate India's transition to sustainable manufacturing under the **Viksit Bharat 2026** national mission.
+> This is a student demo. The offers, prices and records in it are made up, and the companies named are not connected with it. Its transfer summary is a sample, not an official document.
 
-Industrial manufacturing produces millions of metric tons of mineral, chemical, and organic byproducts annually—fly ash from thermal power plants, blast furnace slag from steel mills, phosphogypsum from fertilizer plants, spent acids from chemical complexes, and bagasse from sugar refineries. Historically, these valuable secondary materials are either landfilled at high environmental and fiscal cost or transported inefficiently over long distances.
+## What you can do
 
-**ReguFlow** bridges industrial supply and demand:
-1. **Algorithmic Industrial Symbiosis**: Automatically pairs industrial byproduct supply streams with compatible downstream manufacturing demands (e.g., fly ash to cement clinker replacement, spent acid to chemical neutralization).
-2. **Geodetic Proximity Optimization**: Implements high-precision WGS84 spherical Haversine logistics math and spatial bounding box indexing to minimize heavy-freight transit distances and transportation carbon footprints.
-3. **Automated Carbon Accounting & ESG Analytics**: Quantifies embodied $CO_2e$ avoided, landfill tonnage diverted, and material circularity indicator (MCI) metrics across Indian industrial corridors.
-4. **Verifiable Data Integrity**: Built on a mathematically proven Boyce-Codd Normal Form (BCNF) relational core with transactional ACID guarantees for byproduct exchange contracts and settlement.
+1. **Post** a byproduct you have, or browse what others have and need.
+2. **Find matches.** Each one gets a score from material fit (40%), distance (35%) and quantity (25%).
+3. **Start a deal** and move it through its steps to delivery.
+4. **See the impact:** waste diverted, CO₂ avoided, water saved, and a printable sample summary.
 
----
+![A match: a cement plant 49 km away, 94% fit, with the CO2 it would avoid.](docs/matches.png)
 
-## 2. Team T0010 Details
+## Run it
 
-| Attribute | Details |
+You need Node 24 or newer.
+
+```bash
+git clone https://github.com/sps-exe/ReguFlow.git
+cd ReguFlow
+npm install --prefix server
+npm start
+```
+
+Open <http://localhost:5001>. No database is needed: without a `MONGODB_URI` it uses demo data held in memory.
+
+```bash
+npm test                      # matching, distance and data rules
+npm test --prefix server      # deals and impact figures
+```
+
+## Built with
+
+Node.js and Express for the server, a plain HTML and JavaScript dashboard with Chart.js, and optional MongoDB. The matching and distance core uses only Node's standard library. The database coursework (normalisation, schema, queries and timings in PostgreSQL) is in [`dbms/`](dbms/).
+
+## Team
+
+A four-person university project (Team T0010). This is my copy, with fixes made after the team version.
+
+| Member | Role |
 |---|---|
-| **Team Number** | `T0010` |
-| **Group Lead** | **Arnav Gupta** (Enrollment: `2501010080`, GitHub: [`WhiteShadow005`](https://github.com/WhiteShadow005)) |
-| **Member 1 (Lead)** | Arnav Gupta (`2501010080`, GitHub: [`WhiteShadow005`](https://github.com/WhiteShadow005)) — Group Lead, Architecture & Core Platform |
-| **Member 2** | Ashwin Maurya (`2501010099`, GitHub: [`ashwincraft80`](https://github.com/ashwincraft80)) — Logistics Optimization, Deal State Machine & ESG Impact Engine |
-| **Member 3** | Shaurya Pratap Singh (`2501010591`, GitHub: [`sps-exe`](https://github.com/sps-exe)) — Geolocation & Spatial Indexing |
-| **Member 4** | Yashvardhan Mundhra (`2501010527`) — ESG Analytics & Impact Accounting |
-| **Target DBMS Engine** | PostgreSQL 16 (Dual ANSI SQL / SQLite 3.38+ compatible) |
-| **Benchmark Hardware** | MacBook Pro M4 |
+| Arnav Gupta ([@WhiteShadow005](https://github.com/WhiteShadow005)), group lead | Architecture and core platform |
+| Ashwin Maurya ([@ashwincraft80](https://github.com/ashwincraft80)) | Logistics, deal steps and impact engine |
+| **Shaurya Pratap Singh ([@sps-exe](https://github.com/sps-exe))** | Geolocation and spatial indexing |
+| Yashvardhan Mundhra | ESG analytics and impact accounting |
+
+The commit history shows who wrote what. [Team repository](https://github.com/WhiteShadow005/Project_ReguFlow_AP_2026).
 
 ---
 
-## 3. Architecture & Technology Stack
-
-Project ReguFlow follows a zero-external-dependency architectural paradigm running natively on modern **Node.js v24**.
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│               Member 1: Core Backend & Matchmaking Gateway             │
-│        (REST Services, Domain Schemas, Matchmaking, Geolocation)       │
-└───────────────┬────────────────────────┬──────────────────────┬────────┘
-                │                        │                      │
-                ▼                        ▼                      ▼
-┌─────────────────────────┐  ┌───────────────────────┐  ┌────────────────┐
-│   Geolocation Service   │  │   Matchmaking Engine  │  │   Seed Data    │
-│  - WGS84 Haversine Math │  │  - Material Compat    │  │  - 4 Clusters  │
-│  - Bounding Box Pruning │  │  - Quantity Power Curve│  │  - Materials   │
-│  - Hazmat Freight Model │  │  - Proximity Decay     │  │  - Listings    │
-│  - Distance & Transit   │  │  - ESG Reliability    │  │  - Transactions│
-└─────────────────────────┘  └───────────────────────┘  └────────────────┘
-                │                        │                      │
-                └────────────────┬───────┴──────────────────────┘
-                                 │
-                                 ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                   DBMS Core Layer (PostgreSQL 16)                      │
-│  - CP1: 1NF -> 2NF -> 3NF -> BCNF Lossless Decomposition Proofs       │
-│  - CP2: Complete ER Diagram (SVG/Mermaid) & Production DDL (10 Tables) │
-│  - CP3: 8 Core SQL Workflows (Matchmaking, Haversine, Atomic TX, ESG)  │
-│  - CP4: Execution Plans (EXPLAIN ANALYZE) & Index Benchmark Suite     │
-└────────────────────────────────────────────────────────────────────────┘
-```
-
-### Key Technical Characteristics
-- **Pure Node.js v24 Standard Library**: No external runtime `npm` dependencies. Leverages:
-  - `node:http`: Low-overhead HTTP/REST Gateway and API router.
-  - `node:sqlite` (`DatabaseSync`): Embedded relational database execution for instant local validation and deterministic testing.
-  - `node:crypto`: Cryptographic UUIDv4 generation and content hashing.
-  - `node:test` & `node:assert`: Built-in, high-speed test harness.
-- **Dual ANSI SQL / PostgreSQL 14+ / SQLite Compatibility**: Schema DDL and SQL query workflows are authored to execute identically against PostgreSQL 16 production instances and SQLite embedded engines.
-
----
+# Technical notes from the team
 
 ## 4. Member 1 Backend Core Services & Matchmaking Gateway
 
@@ -136,7 +114,7 @@ All course project checkpoints for DBMS are consolidated under `dbms/`:
 ## 6. Directory Structure
 
 ```
-c:\Users\spsso\OneDrive\Desktop\AP - Project\
+reguflow/
 ├── .gitignore                     # Git ignore specifications
 ├── package.json                   # Zero-dependency Node.js v24 manifest & scripts
 ├── team.json                      # Academic team metadata (T0010)
@@ -153,8 +131,7 @@ c:\Users\spsso\OneDrive\Desktop\AP - Project\
 │   └── plans/                     # CP4: EXPLAIN (ANALYZE, BUFFERS) query plans
 ├── docs/
 │   ├── ARCHITECTURE_PLAN.md       # High-level architecture and design document
-│   ├── RESEARCH_SUMMARY.md        # Research notes on industrial byproduct markets
-│   └── TEAM_BRIEFING_PROMPT.md    # Member coordination brief
+│   └── RESEARCH_SUMMARY.md        # Research notes on industrial byproduct markets
 ├── src/
 │   ├── index.js                   # Application entry point
 │   ├── db/
@@ -195,7 +172,7 @@ c:\Users\spsso\OneDrive\Desktop\AP - Project\
 
 ### Prerequisites
 - **Node.js**: Version `24.0.0` or higher (verified with Node.js v24.22.0).
-- **External Dependencies**: None required (Zero `npm install` necessary).
+- **External Dependencies**: None for the core engine, database seed and tests. The web app in `server/` uses Express and Mongoose (see step 4).
 
 ### Repository Remotes
 This workspace is aligned with two designated repositories:
@@ -232,9 +209,16 @@ Run end-to-end integration tests:
 node --test tests/e2e/*.test.js
 ```
 
+#### 4. Run the Web App
+```powershell
+npm install --prefix server
+npm start
+```
+Open <http://localhost:5001>. Without a `MONGODB_URI` it runs on built-in demo data held in memory.
+
 ### Verification & Lead Sign-off
 - **Lead Sign-off**: Arnav Gupta (Lead / Member 1)
-- **Suite Status**: All 184 tests across 12 suites passed (100% passing, 0 failures, 0 skipped).
+- **Suite Status**: All 189 tests across 12 suites passed (100% passing, 0 failures, 0 skipped).
 - **Core Engine Verification**:
   - Algorithmic matchmaking, WGS84 spherical Haversine proximity calculations, and spatial bounding box pruning verified.
   - Relational schema invariants, BCNF decomposition guarantees, and domain `CHECK` constraints validated.

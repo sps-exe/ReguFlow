@@ -6,6 +6,23 @@ const CompanyModel = require('../models/company.model');
 const ListingModel = require('../models/listing.model');
 const { calculateDealImpact } = require('../utils/esgFormulas');
 
+const STAGES = {
+  'INITIATED': 0,
+  'IN_NEGOTIATION': 1,
+  'LOGISTICS_DISPATCHED': 2,
+  'DELIVERED_VERIFIED': 3,
+  'CANCELLED': -1
+};
+
+/** Throws unless every number the caller supplied is positive. Missing values are left to the defaults. */
+function assertPositive(values) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value !== undefined && value !== null && !(Number(value) > 0)) {
+      throw new Error(`"${name}" must be a positive number`);
+    }
+  }
+}
+
 const isMongooseActive = () => mongoose.connection.readyState === 1;
 
 /**
@@ -134,18 +151,20 @@ class DealService {
       throw new Error(`Invalid deal status '${status}'. Must be one of: ${validStatuses.join(', ')}`);
     }
 
+    assertPositive({ quantity: updateData.quantity, pricePerTon: updateData.pricePerTon, verifiedTonnage });
+
+    const deal = await this.getDealById(id);
+    if (!deal) return null;
+
+    // Delivered and cancelled deals are final: a certificate must keep describing the deal it was issued for.
+    if (deal.status === 'DELIVERED_VERIFIED' || deal.status === 'CANCELLED') {
+      throw new Error(`Deal is already ${deal.status} and can no longer change`);
+    }
+    if (status !== 'CANCELLED' && STAGES[status] < STAGES[deal.status]) {
+      throw new Error(`Deal cannot go back from ${deal.status} to ${status}`);
+    }
+
     if (isMongooseActive()) {
-      const deal = await this.getDealById(id);
-      if (!deal) return null;
-
-      const STAGES = {
-        'INITIATED': 0,
-        'IN_NEGOTIATION': 1,
-        'LOGISTICS_DISPATCHED': 2,
-        'DELIVERED_VERIFIED': 3,
-        'CANCELLED': -1
-      };
-
       deal.status = status;
       deal.stageIndex = STAGES[status];
 
@@ -262,3 +281,4 @@ class DealService {
 }
 
 module.exports = new DealService();
+module.exports.assertPositive = assertPositive;

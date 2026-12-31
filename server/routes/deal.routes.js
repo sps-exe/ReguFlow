@@ -83,6 +83,12 @@ router.post('/', async (req, res) => {
       });
     }
 
+    try {
+      dealService.assertPositive({ quantity, pricePerTon });
+    } catch (error) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+
     const payload = {
       sourceListing: targetListingId,
       matchedListing: matchedListingId,

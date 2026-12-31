@@ -257,6 +257,39 @@ async function runTests() {
       assert.strictEqual(res.body.success, false);
     });
 
+    await asyncTest('a delivered and certified deal cannot be moved back or changed', async () => {
+      for (const status of ['INITIATED', 'IN_NEGOTIATION', 'DELIVERED_VERIFIED', 'CANCELLED']) {
+        const res = await makeRequest(testServer, { method: 'PATCH', path: `/api/deals/${createdDealId}/status`, body: { status, quantity: 9000 } });
+        assert.strictEqual(res.status, 400, status);
+      }
+      const terms = await makeRequest(testServer, { method: 'PATCH', path: `/api/deals/${createdDealId}/terms`, body: { quantity: 9000, pricePerTon: 1 } });
+      assert.strictEqual(terms.status, 400);
+      const { body } = await makeRequest(testServer, { method: 'GET', path: `/api/deals/${createdDealId}` });
+      assert.strictEqual(body.deal.status, 'DELIVERED_VERIFIED');
+    });
+
+    await asyncTest('quantities and prices must be positive numbers', async () => {
+      for (const bad of [{ quantity: -5 }, { quantity: 0 }, { quantity: 'lots' }, { pricePerTon: -1 }]) {
+        const res = await makeRequest(testServer, { method: 'POST', path: '/api/deals', body: { material: 'Fly Ash', ...bad } });
+        assert.strictEqual(res.status, 400, JSON.stringify(bad));
+      }
+    });
+
+    await asyncTest('a posted listing is saved, validated and can be matched', async () => {
+      const post = body => makeRequest(testServer, { method: 'POST', path: '/api/listings', body });
+      const listing = { title: 'Slag batch', type: 'SUPPLY', company: 'comp_tata_steel', material: 'Blast Furnace Slag', category: 'Industrial Slag', quantity: 250, pricePerTon: 700, frequency: 'MONTHLY' };
+      const res = await post(listing);
+      assert.strictEqual(res.status, 201);
+      const matches = await makeRequest(testServer, { method: 'GET', path: `/api/match/${res.body.listing._id}` });
+      assert.strictEqual(matches.body.targetListing.type, 'SUPPLY');
+      assert.strictEqual(matches.body.targetListing.pricePerTon, 700);
+      assert.strictEqual(matches.body.matches[0].company.distanceKm, 49.1);
+      assert.strictEqual(matches.body.matches[0].quantity, 500);
+      for (const bad of [{ title: ' ' }, { type: 'GIFT' }, { quantity: 0 }, { pricePerTon: -1 }, { category: 'Gold' }, { company: 'nobody' }]) {
+        assert.strictEqual((await post({ ...listing, ...bad })).status, 400, JSON.stringify(bad));
+      }
+    });
+
     console.log('\n--- 3. REST API Integration Tests: ESG & Impact Analytics ---');
 
     await asyncTest('GET /api/impact/aggregate conforms to Member 2 contract', async () => {

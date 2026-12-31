@@ -4,21 +4,7 @@ const memoryStore = require('../config/memoryStore');
 const mongoose = require('mongoose');
 const Listing = require('../models/listing.model');
 const { calculateDealImpact } = require('../utils/esgFormulas');
-
-/**
- * Haversine formula to compute distance in km between two lat/lng coordinates
- */
-function haversineDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371; // Earth's radius in km
-  const dLat = (lat2 - lat1) * (Math.PI / 180);
-  const dLon = (lon2 - lon1) * (Math.PI / 180);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Number((R * c).toFixed(1));
-}
+const { haversineDistance } = require('../../src/services/geolocation.js');
 
 /**
  * @route   GET /api/match/:listingId
@@ -52,7 +38,7 @@ router.get('/:listingId', async (req, res) => {
     const W_D = 0.35;
     const W_V = 0.25;
 
-    const targetCoords = targetListing.location?.coordinates || { lat: 22.8046, lng: 86.2029 };
+    const targetCoords = targetListing.location?.coordinates;
 
     const matches = oppositeListings.map(candidate => {
       // 1. Material compatibility
@@ -67,11 +53,14 @@ router.get('/:listingId', async (req, res) => {
       }
 
       // 2. Distance score (Haversine)
-      const candCoords = candidate.location?.coordinates || { lat: 22.5539, lng: 85.8087 };
-      let distKm = haversineDistance(targetCoords.lat, targetCoords.lng, candCoords.lat, candCoords.lng);
-      if (isNaN(distKm) || distKm === 0) distKm = 42.5; // realistic fallback for Jamshedpur-Chaibasa corridor
+      const candCoords = candidate.location?.coordinates;
+      const located = [targetCoords?.lat, targetCoords?.lng, candCoords?.lat, candCoords?.lng].every(Number.isFinite);
+      // null means unknown: it scores 0 for distance and is shown as unknown, never as a made-up number
+      const distKm = located
+        ? Number(haversineDistance(targetCoords.lat, targetCoords.lng, candCoords.lat, candCoords.lng).toFixed(1))
+        : null;
 
-      const sDistance = Math.max(0, 1 - (distKm / D_MAX));
+      const sDistance = distKm === null ? 0 : Math.max(0, 1 - (distKm / D_MAX));
 
       // 3. Volume score
       const supply = targetListing.type === 'SUPPLY' ? targetListing.quantity : candidate.quantity;
@@ -83,11 +72,12 @@ router.get('/:listingId', async (req, res) => {
       const totalScore = (W_M * sMaterial) + (W_D * sDistance) + (W_V * sVolume);
       const matchScorePercent = Math.min(100, Math.round(totalScore * 100));
 
+      const tradeTons = Math.min(targetListing.quantity, candidate.quantity);
       const impact = calculateDealImpact({
         material: targetListing.material,
         materialCategory: targetListing.category,
-        quantityTons: Math.min(targetListing.quantity, candidate.quantity),
-        distanceKm: distKm,
+        quantityTons: tradeTons,
+        distanceKm: distKm ?? 0,
         agreedPricePerTon: targetListing.pricePerTon
       });
 
@@ -97,6 +87,8 @@ router.get('/:listingId', async (req, res) => {
       return {
         listingId: candidate._id,
         title: candidate.title,
+        quantity: candidate.quantity,
+        pricePerTon: candidate.pricePerTon,
         company: {
           _id: candCompany._id,
           name: companyName,
@@ -110,7 +102,8 @@ router.get('/:listingId', async (req, res) => {
           volumeScore: Math.round(sVolume * 100)
         },
         potentialCo2SavingsKg: impact.grossCo2eAvoidedKg,
-        costAdvantagePercent: Math.round(((impact.economicSavingsInr / (targetListing.quantity * (candidate.pricePerTon || 1000))) * 100)) || 35
+        // How much cheaper this is than buying the same tonnage as new (virgin) material
+        costAdvantagePercent: Math.round((impact.economicSavingsInr / (impact.economicSavingsInr + tradeTons * targetListing.pricePerTon)) * 100) || 0
       };
     })
     .filter(m => m.matchScore > 20)
@@ -120,6 +113,8 @@ router.get('/:listingId', async (req, res) => {
       targetListing: {
         _id: targetListing._id,
         title: targetListing.title,
+        type: targetListing.type,
+        pricePerTon: targetListing.pricePerTon,
         quantity: targetListing.quantity,
         unit: targetListing.unit || 'Tons',
         category: targetListing.category,

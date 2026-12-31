@@ -252,6 +252,35 @@ describe('Matchmaking Engine: Composite Match Score & Candidate Ranking', () => 
     assert.ok(result.reasons.some(r => r.includes('Hard incompatibility')));
   });
 
+  const site = (latitude, longitude) => ({ latitude, longitude, organization_id: 'o' });
+  const supply = (id, facility) => ({ id, facility, material_id: 'm', physical_state: 'POWDER', available_quantity: 100, minimum_order_quantity: 1 });
+  const buyer = { facility: site(21.7122, 72.5873), material_id: 'm', required_physical_state: 'POWDER', required_quantity: 100, max_logistics_distance_km: 200 };
+
+  test('a site with no coordinates is not treated as being 0 km away', () => {
+    const [near, unknown] = rankCandidates(buyer, [supply('unknown', null), supply('near', site(21.6264, 73.0152))]);
+    assert.strictEqual(near.listing.id, 'near');
+    assert.strictEqual(unknown.eligible, false);
+    assert.strictEqual(unknown.distanceKm, null);
+    assert.strictEqual(unknown.logistics, null);
+    assert.match(unknown.reasons.join(), /location/i);
+  });
+
+  test('gives the real reason when a match is ruled out', () => {
+    const [far] = rankCandidates(buyer, [supply('far', site(28.6, 77.2))]);
+    assert.strictEqual(far.eligible, false);
+    assert.match(far.reasons.join(), /exceeds buyer maximum/);
+    assert.doesNotMatch(far.reasons.join(), /Material compatibility/);
+  });
+
+  test('the bounding box skips far sites and never changes the eligible result', () => {
+    const listings = [];
+    for (let i = 0; i < 400; i++) listings.push(supply(i, site(8 + (i % 20) * 1.4, 68 + Math.floor(i / 20) * 1.4)));
+    const pruned = rankCandidates(buyer, listings, {}, {}, { onlyEligible: true });
+    const full = rankCandidates(buyer, listings).filter((c) => c.eligible);
+    assert.ok(pruned.length > 0);
+    assert.deepStrictEqual(pruned, full);
+  });
+
   test('rankCandidates orders proposals descending by composite netScore', () => {
     const demand = {
       demand_id: 1,

@@ -125,6 +125,23 @@ describe('Geolocation Service: Spatial Bounding Box', () => {
     assert.strictEqual(northPoleBox.maxLon, 180.0);
   });
 
+  test('never leaves out a point that is inside the radius', () => {
+    const inside = (box, lat, lon) => lat >= box.minLat && lat <= box.maxLat && lon >= box.minLon && lon <= box.maxLon;
+    for (const [lat, lon] of [[21.7122, 72.5873], [28.6, 77.2], [60, 25], [-45, 170], [10, 179.9], [88, 0]]) {
+      for (const radius of [10, 300, 1500]) {
+        const box = computeBoundingBox(lat, lon, radius);
+        // Walk to 99.99% of the radius in every direction (great-circle destination formula).
+        for (let bearing = 0; bearing < 360; bearing += 5) {
+          const rad = Math.PI / 180, d = (radius * 0.9999) / 6371.0088, b = bearing * rad, p = lat * rad;
+          const lat2 = Math.asin(Math.sin(p) * Math.cos(d) + Math.cos(p) * Math.sin(d) * Math.cos(b));
+          const lon2 = lon + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p), Math.cos(d) - Math.sin(p) * Math.sin(lat2)) / rad;
+          const wrapped = ((lon2 + 540) % 360) - 180;
+          assert.ok(inside(box, lat2 / rad, wrapped), `${radius} km from ${lat},${lon} at bearing ${bearing}`);
+        }
+      }
+    }
+  });
+
   test('invalid arguments throw TypeError or RangeError', () => {
     assert.throws(() => computeBoundingBox('20', 75, 50), TypeError);
     assert.throws(() => computeBoundingBox(20, 75, -10), RangeError);
@@ -183,6 +200,10 @@ describe('Geolocation Service: Freight Logistics Cost & Transit Estimator', () =
     const zeroTrip = calculateLogistics(0.0, 10.0, 'NON_HAZARDOUS');
     assert.strictEqual(zeroTrip.estimatedCostINR, 1500.00); // Fixed terminal fee only
     assert.strictEqual(zeroTrip.transitDurationHours, 4.00); // Terminal buffer only
+  });
+
+  test('refuses an unknown hazard tier instead of quoting the cheapest rate', () => {
+    assert.throws(() => calculateLogistics(100, 10, 'TOXIC_CORROSVE'), RangeError);
   });
 
   test('rejects negative distance or quantity', () => {

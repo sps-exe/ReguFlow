@@ -17,6 +17,9 @@ const state = {
   }
 };
 
+// Saved text ends up in innerHTML below, so "<" is escaped once here for every API answer.
+const readJson = async (res) => JSON.parse(await res.text(), (key, value) => typeof value === 'string' ? value.replace(/</g, '&lt;') : value);
+
 // Company directory mapping for quick lookups
 const companyLookup = {
   'comp_tata_steel': { name: 'Tata Steel Jamshedpur Works', city: 'Jamshedpur', state: 'Jharkhand' },
@@ -127,7 +130,7 @@ function initEventListeners() {
         btnSeedDemo.disabled = true;
         btnSeedDemo.classList.add('opacity-60');
         const res = await fetch('/api/seed', { method: 'POST' });
-        const data = await res.json();
+        const data = await readJson(res);
         if (data.success) {
           showToast('Demo scenario reset to initial state!', 'success');
           if (typeof confetti === 'function') {
@@ -189,24 +192,32 @@ function initEventListeners() {
       const frequency = document.getElementById('inputFrequency').value;
 
       const newListing = {
-        _id: 'L_' + Date.now().toString().slice(-4),
         title,
         type: listingType,
         material,
         category,
         quantity,
-        unit: 'Tons',
         pricePerTon,
         frequency,
-        company: state.activeCompanyId || 'comp_tata_steel',
-        createdAt: new Date().toISOString()
+        company: state.activeCompanyId || 'comp_tata_steel'
       };
 
-      state.listings.unshift(newListing);
+      try {
+        const res = await fetch('/api/listings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newListing)
+        });
+        const data = await readJson(res);
+        if (!data.success) return showToast('Could not publish: ' + data.error, 'error');
+      } catch (err) {
+        return showToast('Network error publishing listing: ' + err.message, 'error');
+      }
+
       modalNewListing.classList.add('hidden');
       formNewListing.reset();
       showToast('Circular resource listing published!', 'success');
-      renderListings();
+      await fetchListings();
     });
   }
 }
@@ -255,7 +266,7 @@ async function fetchImpactAggregate() {
       ? `/api/impact/aggregate?companyId=${state.activeCompanyId}`
       : '/api/impact/aggregate';
     const res = await fetch(url);
-    const data = await res.json();
+    const data = await readJson(res);
     state.impact = data;
 
     // Update KPI UI
@@ -283,7 +294,7 @@ async function fetchImpactAggregate() {
 async function fetchListings() {
   try {
     const res = await fetch('/api/listings');
-    const data = await res.json();
+    const data = await readJson(res);
     state.listings = data.listings || [];
     const countBadge = document.getElementById('badgeListingsCount');
     if (countBadge) countBadge.innerText = state.listings.length;
@@ -297,7 +308,7 @@ async function fetchListings() {
 async function fetchDeals() {
   try {
     const res = await fetch('/api/deals');
-    const data = await res.json();
+    const data = await readJson(res);
     state.deals = data.deals || [];
     const countBadge = document.getElementById('badgeDealsCount');
     if (countBadge) countBadge.innerText = state.deals.length;
@@ -350,9 +361,9 @@ function renderListings() {
     const compCity = compObj?.location?.city || compObj?.city || 'India Industrial Corridor';
 
     const factorBadge = item.category === 'Industrial Slag' ? '800 kg CO₂e / T'
-      : item.category === 'Fly Ash' ? '800 kg CO₂e / T'
+      : item.category === 'Fly Ash' ? '820 kg CO₂e / T'
       : item.category === 'Polymers/Scrap' ? '1,500 kg CO₂e / T'
-      : item.category === 'Chemical Solvents' ? '650 kg CO₂e + 1,200L H₂O / T'
+      : item.category === 'Chemical Byproduct' ? '650 kg CO₂e + 1,200L H₂O / T'
       : 'Circular Resource';
 
     return `
@@ -395,7 +406,7 @@ function renderListings() {
               <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
               <span>Avoids ${factorBadge}</span>
             </span>
-            <span class="font-semibold text-emerald-400">BRSR Ready</span>
+            <span class="font-semibold text-emerald-400">BRSR fields</span>
           </div>
         </div>
 
@@ -483,7 +494,7 @@ function renderDeals() {
           </div>
 
           <div class="flex items-center space-x-2 text-slate-500">
-            <span class="text-[10px] font-mono">${deal.logistics?.distanceKm || 42.5} km Haul</span>
+            <span class="text-[10px] font-mono">${deal.logistics?.distanceKm != null ? `${deal.logistics.distanceKm} km Haul` : 'Distance unknown'}</span>
             <svg class="w-5 h-5 text-emerald-400 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
           </div>
 
@@ -571,7 +582,7 @@ function renderDeals() {
             ` : `
               <button onclick="openCertificateModal('${deal._id}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/50 text-emerald-300 text-xs font-semibold shadow transition active:scale-95 flex items-center space-x-1">
                 <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                <span>📜 View SEBI BRSR Certificate</span>
+                <span>📜 View sample summary</span>
               </button>
             `}
           </div>
@@ -601,9 +612,10 @@ async function openMatchmaker(listingId) {
 
   try {
     const res = await fetch(`/api/match/${listingId}`);
-    const data = await res.json();
+    const data = await readJson(res);
     const target = data.targetListing || {};
     const matches = data.matches || [];
+    state.openMatch = { target, matches };
 
     targetTitle.innerText = `Synergies for: ${target.title || target.material}`;
     targetDetails.innerHTML = `
@@ -622,16 +634,16 @@ async function openMatchmaker(listingId) {
       return;
     }
 
-    container.innerHTML = matches.map(match => {
+    container.innerHTML = matches.map((match, index) => {
       const co2Tons = (match.potentialCo2SavingsKg / 1000).toFixed(1);
       return `
-        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4.5 space-y-3 hover:border-emerald-500/50 transition">
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4 space-y-3 hover:border-emerald-500/50 transition">
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="flex items-center space-x-2">
                 <h4 class="text-sm font-bold text-white">${match.title}</h4>
                 <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300">
-                  ${match.company?.distanceKm || 42.5} km away
+                  ${match.company?.distanceKm != null ? `${match.company.distanceKm} km away` : 'Distance unknown'}
                 </span>
               </div>
               <p class="text-xs text-slate-400 mt-0.5">Partner: <strong class="text-slate-200">${match.company?.name}</strong> (${match.company?.city || 'Industrial Corridor'})</p>
@@ -651,30 +663,30 @@ async function openMatchmaker(listingId) {
             <div>
               <div class="flex justify-between text-slate-400 mb-1">
                 <span>Material</span>
-                <span class="font-mono text-slate-200">${match.factors?.materialCompatibility || 100}%</span>
+                <span class="font-mono text-slate-200">${match.factors?.materialCompatibility ?? 0}%</span>
               </div>
               <div class="h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div class="h-full bg-emerald-500 rounded-full" style="width: ${match.factors?.materialCompatibility || 100}%"></div>
+                <div class="h-full bg-emerald-500 rounded-full" style="width: ${match.factors?.materialCompatibility ?? 0}%"></div>
               </div>
             </div>
 
             <div>
               <div class="flex justify-between text-slate-400 mb-1">
                 <span>Proximity</span>
-                <span class="font-mono text-slate-200">${match.factors?.distanceScore || 85}%</span>
+                <span class="font-mono text-slate-200">${match.factors?.distanceScore ?? 0}%</span>
               </div>
               <div class="h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div class="h-full bg-teal-500 rounded-full" style="width: ${match.factors?.distanceScore || 85}%"></div>
+                <div class="h-full bg-teal-500 rounded-full" style="width: ${match.factors?.distanceScore ?? 0}%"></div>
               </div>
             </div>
 
             <div>
               <div class="flex justify-between text-slate-400 mb-1">
                 <span>Volume</span>
-                <span class="font-mono text-slate-200">${match.factors?.volumeScore || 90}%</span>
+                <span class="font-mono text-slate-200">${match.factors?.volumeScore ?? 0}%</span>
               </div>
               <div class="h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div class="h-full bg-sky-500 rounded-full" style="width: ${match.factors?.volumeScore || 90}%"></div>
+                <div class="h-full bg-sky-500 rounded-full" style="width: ${match.factors?.volumeScore ?? 0}%"></div>
               </div>
             </div>
           </div>
@@ -686,13 +698,13 @@ async function openMatchmaker(listingId) {
               <span>Potential Abatement: <strong>${co2Tons} t CO₂e</strong></span>
             </span>
             <span class="text-amber-400 font-semibold font-mono">
-              +${match.costAdvantagePercent || 35}% Cost Advantage
+              +${match.costAdvantagePercent ?? 0}% Cost Advantage
             </span>
           </div>
 
           <!-- Action Button: Create Deal -->
           <div class="pt-1 flex justify-end">
-            <button onclick="createDealFromMatch('${target._id}', '${match.listingId}', '${match.company?._id}', '${target.material}', '${target.category}', ${target.quantity})" class="w-full sm:w-auto px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-700/30 transition flex items-center justify-center space-x-1.5 active:scale-95">
+            <button onclick="createDealFromMatch(${index})" class="w-full sm:w-auto px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-700/30 transition flex items-center justify-center space-x-1.5 active:scale-95">
               <span>🚀 Initiate B2B Transfer Deal</span>
             </button>
           </div>
@@ -705,17 +717,21 @@ async function openMatchmaker(listingId) {
 }
 
 // Create Deal from Match
-async function createDealFromMatch(targetId, matchedId, matchedCompanyId, material, category, quantity) {
+async function createDealFromMatch(index) {
   try {
+    const { target, matches } = state.openMatch;
+    const match = matches[index];
+    const [supply, demand] = target.type === 'SUPPLY' ? [target, match] : [match, target];
     const payload = {
-      targetListingId: targetId,
-      matchedListingId: matchedId,
-      supplierCompanyId: state.activeCompanyId || 'comp_tata_steel',
-      buyerCompanyId: matchedCompanyId || 'comp_prism_cement',
-      material: material || 'Industrial Slag',
-      materialCategory: category || 'Industrial Slag',
-      quantity: quantity || 500,
-      pricePerTon: 850
+      targetListingId: target._id,
+      matchedListingId: match.listingId,
+      supplierCompanyId: supply.company._id,
+      buyerCompanyId: demand.company._id,
+      material: target.material,
+      materialCategory: target.category,
+      quantity: Math.min(target.quantity, match.quantity),
+      pricePerTon: supply.pricePerTon,
+      logistics: { distanceKm: match.company.distanceKm }
     };
 
     const res = await fetch('/api/deals', {
@@ -723,7 +739,7 @@ async function createDealFromMatch(targetId, matchedId, matchedCompanyId, materi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    const data = await res.json();
+    const data = await readJson(res);
 
     if (data.success) {
       document.getElementById('modalMatchmaker').classList.add('hidden');
@@ -779,7 +795,7 @@ async function advanceDealStatus(dealId, newStatus) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
-    const data = await res.json();
+    const data = await readJson(res);
 
     if (data.success) {
       showToast(`Deal advanced to: ${newStatus}!`, 'success');
@@ -796,7 +812,7 @@ async function advanceDealStatus(dealId, newStatus) {
   }
 }
 
-// Open SEBI BRSR Certificate Modal
+// Open the sample transfer summary
 async function openCertificateModal(dealId) {
   const modal = document.getElementById('modalCertificate');
   const certBody = document.getElementById('certBodyContent');
@@ -808,15 +824,15 @@ async function openCertificateModal(dealId) {
 
   try {
     const res = await fetch(`/api/impact/certificate/${dealId}`);
-    const data = await res.json();
+    const data = await readJson(res);
 
     if (!data.success || !data.certificate) {
-      certBody.innerHTML = `<div class="text-rose-600 py-4">Unable to generate certificate: ${data.error || 'Deal not yet delivered'}</div>`;
+      certBody.innerHTML = `<div class="text-rose-600 py-4">Unable to make the summary: ${data.error || 'Deal not yet delivered'}</div>`;
       return;
     }
 
     const cert = data.certificate;
-    certBadge.innerText = cert.certificateId || 'BRSR-2026-CERT';
+    certBadge.innerText = cert.certificateId || 'SAMPLE';
     certSeal.innerText = `Digital Stamp: ${cert.digitalVerificationProof?.sha256CertificateStamp?.slice(0, 32)}...`;
 
     certBody.innerHTML = `
@@ -825,27 +841,27 @@ async function openCertificateModal(dealId) {
         <div>
           <span class="text-[10px] uppercase font-bold text-slate-400 block">Surplus Supplier Entity</span>
           <p class="font-bold text-slate-800 text-sm">${cert.parties?.supplier?.name}</p>
-          <p class="text-[11px] text-slate-500 font-mono">${cert.parties?.supplier?.registrationNumber || 'CIN Registered'}</p>
+          <p class="text-[11px] text-slate-500 font-mono">${cert.parties?.supplier?.registrationNumber || ''}</p>
           <p class="text-[11px] text-slate-500">${cert.parties?.supplier?.city || ''}</p>
         </div>
         <div>
           <span class="text-[10px] uppercase font-bold text-slate-400 block">Offtaking Beneficiary Entity</span>
           <p class="font-bold text-slate-800 text-sm">${cert.parties?.buyer?.name}</p>
-          <p class="text-[11px] text-slate-500 font-mono">${cert.parties?.buyer?.registrationNumber || 'CIN Registered'}</p>
+          <p class="text-[11px] text-slate-500 font-mono">${cert.parties?.buyer?.registrationNumber || ''}</p>
           <p class="text-[11px] text-slate-500">${cert.parties?.buyer?.city || ''}</p>
         </div>
       </div>
 
       <!-- Verified Cargo Details -->
       <div class="bg-emerald-50/60 border border-emerald-200 p-4 rounded-xl">
-        <h4 class="font-bold text-emerald-900 mb-2">Verified Circular Resource Consignment</h4>
+        <h4 class="font-bold text-emerald-900 mb-2">Circular Resource Consignment</h4>
         <div class="grid grid-cols-3 gap-2 text-xs">
           <div>
             <span class="text-slate-500 block text-[10px]">Material</span>
             <span class="font-bold text-slate-800">${cert.exchangeSummary?.material}</span>
           </div>
           <div>
-            <span class="text-slate-500 block text-[10px]">Verified Net Quantity</span>
+            <span class="text-slate-500 block text-[10px]">Net Quantity</span>
             <span class="font-bold text-emerald-700">${cert.exchangeSummary?.quantityTons} Tons</span>
           </div>
           <div>
@@ -872,7 +888,7 @@ async function openCertificateModal(dealId) {
           <div class="p-3 bg-emerald-100 rounded-xl border border-emerald-300">
             <span class="text-[10px] text-emerald-800 font-bold block">Net Scope 3 Credit</span>
             <span class="text-base font-extrabold text-emerald-800">${cert.environmentalAuditBreakdown?.netScope3AbatedTons || (cert.environmentalAuditBreakdown?.netCo2eAvoidedKg / 1000).toFixed(1)} t CO₂e</span>
-            <span class="text-[10px] text-emerald-700 font-medium block">Audited Offset</span>
+            <span class="text-[10px] text-emerald-700 font-medium block">Estimate</span>
           </div>
         </div>
       </div>
@@ -880,7 +896,7 @@ async function openCertificateModal(dealId) {
       <!-- Cryptographic Proof & QR -->
       <div class="p-3 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-between text-[11px]">
         <div>
-          <span class="font-bold text-slate-700 block">Digital Verification Hash</span>
+          <span class="font-bold text-slate-700 block">Record hash</span>
           <span class="font-mono text-[10px] text-slate-500 break-all">${cert.digitalVerificationProof?.sha256CertificateStamp}</span>
         </div>
         <div class="w-16 h-16 bg-white border border-slate-300 p-1 rounded flex items-center justify-center shrink-0 ml-3">
@@ -891,7 +907,7 @@ async function openCertificateModal(dealId) {
       </div>
     `;
   } catch (err) {
-    certBody.innerHTML = `<div class="text-rose-600 py-4">Error loading certificate: ${err.message}</div>`;
+    certBody.innerHTML = `<div class="text-rose-600 py-4">Error loading the summary: ${err.message}</div>`;
   }
 }
 

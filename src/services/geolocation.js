@@ -107,25 +107,23 @@ export function computeBoundingBox(lat, lon, maxDistanceKm) {
     return { minLat: lat, maxLat: lat, minLon: lon, maxLon: lon };
   }
 
-  const deltaLat = maxDistanceKm / 111.32;
+  // Same Earth radius as haversineDistance, so the box can never cut off a point inside the circle.
+  // The tiny margin absorbs floating point error at the edge.
+  const angularRadius = (maxDistanceKm / EARTH_RADIUS_KM) * (1 + 1e-9);
+  const deltaLat = angularRadius * RAD_TO_DEG;
   const minLat = Math.max(-90.0, lat - deltaLat);
   const maxLat = Math.min(90.0, lat + deltaLat);
 
-  // Near polar regions, cos(lat) approaches 0, expanding deltaLon to full span
-  const latRad = lat * DEG_TO_RAD;
-  const cosLat = Math.cos(latRad);
-
-  let minLon, maxLon;
-  if (Math.abs(cosLat) < 1e-6) {
-    minLon = -180.0;
-    maxLon = 180.0;
-  } else {
-    const deltaLon = maxDistanceKm / (111.32 * Math.abs(cosLat));
-    minLon = Math.max(-180.0, lon - deltaLon);
-    maxLon = Math.min(180.0, lon + deltaLon);
+  // A circle that touches a pole covers every longitude. Otherwise it is widest at asin(sin r / cos lat),
+  // slightly wider than the same distance measured along the centre's own latitude.
+  if (Math.abs(lat) + deltaLat < 90.0) {
+    const deltaLon = Math.asin(Math.sin(angularRadius) / Math.cos(lat * DEG_TO_RAD)) * RAD_TO_DEG;
+    const minLon = lon - deltaLon;
+    const maxLon = lon + deltaLon;
+    // A box across the 180° meridian cannot be one min/max range, so it falls back to every longitude.
+    if (minLon >= -180.0 && maxLon <= 180.0) return { minLat, maxLat, minLon, maxLon };
   }
-
-  return { minLat, maxLat, minLon, maxLon };
+  return { minLat, maxLat, minLon: -180.0, maxLon: 180.0 };
 }
 
 /**
@@ -152,7 +150,10 @@ export function calculateLogistics(distanceKm, quantityTons, hazardTier = 'NON_H
   }
 
   const normalizedTier = String(hazardTier || 'NON_HAZARDOUS').toUpperCase().trim();
-  const muH = HAZARD_MULTIPLIERS[normalizedTier] ?? 1.00;
+  const muH = HAZARD_MULTIPLIERS[normalizedTier];
+  if (muH === undefined) {
+    throw new RangeError(`Unknown hazard tier: ${hazardTier}`);
+  }
 
   // Cost = Fixed + (distanceKm * Rate_base * mu_H * quantityTons)
   const cost = TERMINAL_FEE_INR + (distanceKm * BASE_FREIGHT_RATE_INR * muH * quantityTons);

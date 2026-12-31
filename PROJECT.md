@@ -95,7 +95,7 @@ The system adopts an explainable, zero-external-dependency modular architecture 
 
 ## Code Layout
 ```
-c:\Users\spsso\OneDrive\Desktop\AP - Project\
+reguflow/
 ├── .gitignore
 ├── README.md
 ├── package.json
@@ -103,7 +103,6 @@ c:\Users\spsso\OneDrive\Desktop\AP - Project\
 ├── docs/
 │   ├── RESEARCH_SUMMARY.md
 │   ├── ARCHITECTURE_PLAN.md
-│   └── TEAM_BRIEFING_PROMPT.md
 ├── dbms/
 │   ├── 01_normalization.md
 │   ├── 02_er_diagram.mmd

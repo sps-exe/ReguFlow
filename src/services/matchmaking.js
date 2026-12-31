@@ -3,7 +3,7 @@
  * Phenix / Project ReguFlow - Member 1 Backend Core Services
  */
 
-import { haversineDistance, calculateLogistics } from './geolocation.js';
+import { haversineDistance, computeBoundingBox, calculateLogistics } from './geolocation.js';
 
 export const DEFAULT_WEIGHTS = Object.freeze({
   material: 0.35,  // w_m: Material compatibility
@@ -260,7 +260,9 @@ export function calculateMatchScore(supplyListing, demandReq, distanceKm = 0, or
   if (matResult.score < 0.50 || qtyResult.score === 0.0 || proxResult.score === 0.0) {
     netScore = 0.0;
     eligible = false;
-    allReasons.push(`Hard incompatibility: Material compatibility score (${matResult.score.toFixed(3)}) is below 0.50 threshold`);
+    if (matResult.score < 0.50) {
+      allReasons.push(`Hard incompatibility: Material compatibility score (${matResult.score.toFixed(3)}) is below 0.50 threshold`);
+    }
   } else {
     netScore = (normWeights.material * matResult.score) +
                (normWeights.quantity * qtyResult.score) +
@@ -324,35 +326,58 @@ export function rankCandidates(demandReq, supplyListings, facilitiesMap = {}, or
   const receiverOrgId = demandFacility?.organization_id ?? demandFacility?.organizationId ?? demandReq.organization_id ?? demandReq.organizationId;
   const orgReceiver = demandReq.organization ?? getOrganization(receiverOrgId);
 
+  // With a distance limit and only eligible matches wanted, sites outside the box are skipped before any trigonometry.
+  const hasCoordinates = (f) => typeof f?.latitude === 'number' && typeof f?.longitude === 'number';
+  const maxDistance = Number(demandReq.max_logistics_distance_km ?? demandReq.maxLogisticsDistanceKm);
+  const box = options.onlyEligible && maxDistance > 0 && Number.isFinite(maxDistance) && hasCoordinates(demandFacility)
+    ? computeBoundingBox(demandFacility.latitude, demandFacility.longitude, maxDistance)
+    : null;
+
   const candidates = [];
 
   for (const listing of supplyListings) {
     const listingFacilityId = listing.facility_id ?? listing.facilityId;
     const listingFacility = listing.facility ?? getFacility(listingFacilityId);
+    if (box && hasCoordinates(listingFacility) &&
+        (listingFacility.latitude < box.minLat || listingFacility.latitude > box.maxLat ||
+         listingFacility.longitude < box.minLon || listingFacility.longitude > box.maxLon)) {
+      continue;
+    }
     const supplierOrgId = listingFacility?.organization_id ?? listingFacility?.organizationId ?? listing.organization_id ?? listing.organizationId;
     const orgSupplier = listing.organization ?? getOrganization(supplierOrgId);
 
     // Compute distance if facilities have coordinates
-    let distanceKm = 0.0;
-    if (demandFacility && listingFacility &&
-        typeof demandFacility.latitude === 'number' && typeof demandFacility.longitude === 'number' &&
-        typeof listingFacility.latitude === 'number' && typeof listingFacility.longitude === 'number') {
+    let distanceKm = null;
+    if (hasCoordinates(demandFacility) && hasCoordinates(listingFacility)) {
       distanceKm = haversineDistance(
         demandFacility.latitude, demandFacility.longitude,
         listingFacility.latitude, listingFacility.longitude
       );
     } else if (listing.distance_km !== undefined || listing.distanceKm !== undefined) {
-      distanceKm = Number(listing.distance_km ?? listing.distanceKm ?? 0.0);
+      distanceKm = Number(listing.distance_km ?? listing.distanceKm);
     }
 
     const matchResult = calculateMatchScore(
       listing,
       demandReq,
-      distanceKm,
+      distanceKm ?? 0.0,
       orgSupplier,
       orgReceiver,
       options.weights
     );
+
+    if (distanceKm === null) {
+      candidates.push({
+        listing,
+        distanceKm,
+        netScore: 0.0,
+        eligible: false,
+        breakdown: { ...matchResult.breakdown, distanceScore: 0.0, proximityScore: 0.0 },
+        logistics: null,
+        reasons: [...matchResult.reasons, 'Location unknown: one of the facilities has no coordinates']
+      });
+      continue;
+    }
 
     const tradeQty = Math.min(
       Number(listing.available_quantity ?? listing.availableQuantity ?? 0.0),
@@ -377,7 +402,7 @@ export function rankCandidates(demandReq, supplyListings, facilitiesMap = {}, or
     if (b.netScore !== a.netScore) {
       return b.netScore - a.netScore;
     }
-    return a.distanceKm - b.distanceKm;
+    return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity) || 0;
   });
 
   let result = candidates;
