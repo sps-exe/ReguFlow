@@ -290,6 +290,23 @@ async function runTests() {
       }
     });
 
+    await asyncTest('matches are only the same material, from another company, still available', async () => {
+      for (const listing of (await makeRequest(testServer, { method: 'GET', path: '/api/listings' })).body.listings) {
+        const { body } = await makeRequest(testServer, { method: 'GET', path: `/api/match/${listing._id}` });
+        for (const match of body.matches) {
+          assert.ok(match.factors.materialCompatibility > 0, `${listing._id} matched other material ${match.listingId}`);
+          assert.notStrictEqual(match.company._id, listing.company._id, `${listing._id} matched its own company`);
+        }
+      }
+    });
+
+    await asyncTest('every seeded offer has a partner to find', async () => {
+      for (const id of ['L1', 'L2', 'L3', 'L4']) {
+        const { body } = await makeRequest(testServer, { method: 'GET', path: `/api/match/${id}` });
+        assert.ok(body.matches.length > 0, `${id} has no match`);
+      }
+    });
+
     console.log('\n--- 3. REST API Integration Tests: ESG & Impact Analytics ---');
 
     await asyncTest('GET /api/impact/aggregate conforms to Member 2 contract', async () => {

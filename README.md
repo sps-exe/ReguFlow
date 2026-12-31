@@ -4,18 +4,24 @@
 
 A steel plant pays to dump slag. A cement plant nearby pays to buy the same kind of material. **ReguFlow finds that pair**, ranks it by how good the fit is, and tracks the deal from offer to delivery, with the estimated CO₂ it saves.
 
-![The marketplace: surplus byproducts and material needs, with totals for waste diverted and CO2 avoided.](docs/marketplace.png)
+![A scroll story: a truck takes slag from a steel plant to a cement plant.](docs/story.png)
 
 > This is a student demo. The offers, prices and records in it are made up, and the companies named are not connected with it. Its transfer summary is a sample, not an official document.
 
+## Who it is for
+
+Plant and purchase managers. One has a byproduct that costs money to dump. Another is buying new material that the first one's leftover could replace.
+
 ## What you can do
 
-1. **Post** a byproduct you have, or browse what others have and need.
-2. **Find matches.** Each one gets a score from material fit (40%), distance (35%) and quantity (25%).
-3. **Start a deal** and move it through its steps to delivery.
-4. **See the impact:** waste diverted, CO₂ avoided, water saved, and a printable sample summary.
+1. **Find a partner.** Red cards have material, blue cards need it. Add your own if it is not there.
+2. **See who fits.** Only the same material, from another company. The score is material (40%), distance (35%) and amount (25%).
+3. **Move the deal.** Agree the price, send the truck, confirm it arrived.
+4. **See what was saved:** material kept out of dumps, CO₂, water and money, with the figures used to estimate them.
 
-![A match: a cement plant 49 km away, 94% fit, with the CO2 it would avoid.](docs/matches.png)
+![Cards showing who has material and who needs it.](docs/marketplace.png)
+
+![A match: a cement plant 49 km away, 94% fit.](docs/matches.png)
 
 ## Run it
 
@@ -37,7 +43,7 @@ npm test --prefix server      # deals and impact figures
 
 ## Built with
 
-Node.js and Express for the server, a plain HTML and JavaScript dashboard with Chart.js, and optional MongoDB. The matching and distance core uses only Node's standard library. The database coursework (normalisation, schema, queries and timings in PostgreSQL) is in [`dbms/`](dbms/).
+Node.js and Express for the server, a page written in plain HTML, CSS and JavaScript (no framework), and optional MongoDB. The matching and distance core uses only Node's standard library. The database coursework (normalisation, schema, queries and timings in PostgreSQL) is in [`dbms/`](dbms/).
 
 ## Team
 

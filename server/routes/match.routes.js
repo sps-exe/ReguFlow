@@ -40,6 +40,10 @@ router.get('/:listingId', async (req, res) => {
 
     const targetCoords = targetListing.location?.coordinates;
 
+    // Partners must be free to trade and belong to someone else.
+    const ownerId = l => String(l.company?._id || l.company);
+    oppositeListings = oppositeListings.filter(l => (l.status || 'AVAILABLE') === 'AVAILABLE' && ownerId(l) !== ownerId(targetListing));
+
     const matches = oppositeListings.map(candidate => {
       // 1. Material compatibility
       const categoryMatch = targetListing.category === candidate.category;
@@ -106,7 +110,7 @@ router.get('/:listingId', async (req, res) => {
         costAdvantagePercent: Math.round((impact.economicSavingsInr / (impact.economicSavingsInr + tradeTons * targetListing.pricePerTon)) * 100) || 0
       };
     })
-    .filter(m => m.matchScore > 20)
+    .filter(m => m.factors.materialCompatibility > 0 && m.matchScore > 20)
     .sort((a, b) => b.matchScore - a.matchScore);
 
     return res.status(200).json({

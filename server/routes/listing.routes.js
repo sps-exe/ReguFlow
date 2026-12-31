@@ -38,6 +38,9 @@ router.post('/', async (req, res) => {
       ? mongoose.isValidObjectId(companyId) && await Company.findById(companyId)
       : memoryStore.findCompanyById(companyId);
     if (!company) return res.status(400).json({ success: false, error: 'Unknown company' });
+    if ([title, material].some(text => String(text ?? '').length > 80)) return res.status(400).json({ success: false, error: 'Keep the title and material under 80 letters' });
+    // The demo keeps everything in memory, so a public copy must not grow without end.
+    if (!useMongo && memoryStore.listings.length >= 200) return res.status(429).json({ success: false, error: 'The demo is full. Reset it to add more.' });
     if (!(Number(quantity) > 0)) return res.status(400).json({ success: false, error: 'Quantity must be a positive number' });
     if (!(Number(pricePerTon) >= 0)) return res.status(400).json({ success: false, error: 'Price must be zero or more' });
 
