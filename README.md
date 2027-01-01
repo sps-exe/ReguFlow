@@ -1,5 +1,7 @@
 # ReguFlow: one factory's waste, another's raw material
 
+**[Try it live](https://reguflow.onrender.com)** (free server: the first visit after a quiet spell can take about a minute). Demo data only.
+
 [![Tests](https://github.com/sps-exe/ReguFlow/actions/workflows/test.yml/badge.svg)](https://github.com/sps-exe/ReguFlow/actions/workflows/test.yml)
 
 A steel plant pays to dump slag. A cement plant nearby pays to buy the same kind of material. **ReguFlow finds that pair**, ranks it by how good the fit is, and tracks the deal from offer to delivery, with the estimated CO₂ it saves.
