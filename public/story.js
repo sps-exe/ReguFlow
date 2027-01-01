@@ -3,7 +3,7 @@
   const el = id => document.getElementById(id);
   const story = el('story'), stage = story.querySelector('.stage'), scene = el('scene');
   const captions = [...document.querySelectorAll('.caption > div')];
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const still = () => document.documentElement.classList.contains('calm');
   const clamp = v => Math.min(1, Math.max(0, v));
   const part = (p, from, to) => clamp((p - from) / (to - from));
   const ease = t => t * t * (3 - 2 * t);
@@ -58,7 +58,7 @@
     const end = p > 0.9;
     scene.classList.toggle('won', end);
     el('co2').textContent = Math.round(400 * part(p, 0.74, 0.93));
-    if (end && !done && !still.matches && p < 1.01) window.burst?.(innerWidth / 2, innerHeight * 0.45);
+    if (end && !done && !still() && p < 1.01) window.burst?.(innerWidth / 2, innerHeight * 0.45);
     done = end;
 
     const step = p < 0.2 ? 0 : p < 0.45 ? 1 : p < 0.74 ? 2 : 3;
@@ -76,7 +76,7 @@
     el('sun').setAttribute('transform', `translate(${w / 2 - 90} 80)`);
   }
 
-  const target = () => still.matches ? 1 : clamp(-story.getBoundingClientRect().top / (story.offsetHeight - innerHeight));
+  const target = () => still() ? 1 : clamp(-story.getBoundingClientRect().top / (story.offsetHeight - innerHeight));
   let shown = target(), frame = 0;
   function tick() {
     const goal = target();

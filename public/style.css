@@ -172,17 +172,18 @@ dialog[open] { animation: pop .4s cubic-bezier(.2,1.5,.4,1); }
 .confetti { position: fixed; width: .6rem; height: .9rem; z-index: 5; pointer-events: none; }
 
 @media (max-width: 34rem) { .caption { min-height: 20rem; } .hud b { min-width: 0; } .hud > i { width: 4rem; } .ring { width: 4rem; height: 4rem; } .steps { font-size: .75rem; } .bar { grid-template-columns: 7rem 1fr 4rem; } }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  .card { opacity: 1; }
-  #story { height: auto; }
-  .stage { position: static; height: auto; }
-  .caption > div { display: block; margin-bottom: 1rem; }
-  #scene { height: 20rem; flex: none; }
-  .hint { display: none; }
-  .puff { opacity: .8; }
-}
+/* Still version */
+#motion { display: none; margin-left: auto; }
+.calm #motion { display: inline-block; }
+html.calm { scroll-behavior: auto; }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
+.calm .card { opacity: 1; }
+.calm #story { height: auto; }
+.calm .stage { position: static; height: auto; }
+.calm .caption > div { display: block; margin-bottom: 1rem; }
+.calm #scene { height: 20rem; flex: none; }
+.calm .hint { display: none; }
+.calm .puff { opacity: .8; }
 @media print {
   body > :not(dialog) { display: none; }
   dialog { border: 0; }

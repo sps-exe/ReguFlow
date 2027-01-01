@@ -9,10 +9,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700;800&display=swap">
   <link rel="stylesheet" href="/style.css">
+  <script>
+    // Hold still if the device asks for that, unless this person pressed "Turn animations on".
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches && localStorage.motion !== 'on') document.documentElement.classList.add('calm');
+  </script>
 </head>
 <body>
   <header>
     <a class="logo" href="#top">Regu<span>Flow</span></a>
+    <button class="plain" id="motion">Turn animations on</button>
     <a class="button" href="#app">Try it now</a>
   </header>
 

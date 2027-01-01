@@ -18,9 +18,9 @@ function toast(text) {
 }
 
 /* ---------- Moving bits ---------- */
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = () => document.documentElement.classList.contains('calm');
 function burst(x, y) {
-  if (calm.matches) return;
+  if (calm()) return;
   const colours = ['#ffc531', '#c2441f', '#1a63a8', '#1d7047'];
   for (let i = 0; i < 70; i++) {
     const bit = document.body.appendChild(document.createElement('i'));
@@ -56,7 +56,7 @@ function countUp() {
   document.querySelectorAll('[data-to]').forEach(el => {
     const to = Number(el.dataset.to), from = performance.now();
     const step = now => {
-      const t = calm.matches ? 1 : Math.min(1, (now - from) / 1400);
+      const t = calm() ? 1 : Math.min(1, (now - from) / 1400);
       el.textContent = el.dataset.before + num(to * (1 - (1 - t) ** 3)) + el.dataset.after;
       if (t < 1) requestAnimationFrame(step);
     };
@@ -228,6 +228,7 @@ document.addEventListener('click', async e => {
     else if (d.next) await moveDeal(d.next);
     else if (d.cancel) { await api(`/deals/${encodeURIComponent(d.cancel)}/status`, 'PATCH', { status: 'CANCELLED' }); await load(); toast('Deal cancelled.'); }
     else if (d.summary) await openSummary(d.summary);
+    else if (button.id === 'motion') { localStorage.motion = 'on'; location.reload(); }
     else if (button.id === 'print') print();
     else if (button.id === 'add') $('new-listing').showModal();
     else if (button.id === 'reset') { await api('/seed', 'POST'); await load(); toast('The demo is back to the start.'); }
