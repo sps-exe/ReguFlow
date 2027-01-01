@@ -17,39 +17,68 @@ function toast(text) {
   toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 4000);
 }
 
-/* ---------- The scroll story ---------- */
-const story = $('story'), captions = [...document.querySelectorAll('.caption > div')];
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-function drawStory() {
-  const room = story.offsetHeight - innerHeight;
-  const p = still.matches ? 1 : Math.min(1, Math.max(0, -story.getBoundingClientRect().top / room));
-  const step = Math.min(3, Math.floor(p * 4));
-  captions.forEach((c, i) => c.classList.toggle('on', i === step));
-  const drive = Math.min(1, Math.max(0, (p - 0.3) / 0.45));
-  $('truck').setAttribute('transform', `translate(${250 + drive * 350} 0)`);
-  $('load').setAttribute('opacity', p > 0.2 && p < 0.76 ? 1 : 0);
-  $('pile').style.transform = `scale(${p > 0.2 ? 0.35 : 1})`;
-  $('new').style.transform = `scaleY(${p > 0.75 ? 1 : 0})`;
-  $('smoke').setAttribute('opacity', 1 - p * 0.8);
-  $('win').setAttribute('opacity', p > 0.75 ? 1 : 0);
+/* ---------- Moving bits ---------- */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function burst(x, y) {
+  if (calm.matches) return;
+  const colours = ['#ffc531', '#c2441f', '#1a63a8', '#1d7047'];
+  for (let i = 0; i < 70; i++) {
+    const bit = document.body.appendChild(document.createElement('i'));
+    bit.className = 'confetti';
+    bit.style.cssText = `left:${x}px;top:${y}px;background:${colours[i % 4]}`;
+    const angle = Math.random() * Math.PI * 2, far = 80 + Math.random() * 260;
+    bit.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${Math.cos(angle) * far}px, ${Math.sin(angle) * far - 80}px) rotate(${Math.random() * 600}deg)`, opacity: 1, offset: 0.6 },
+      { transform: `translate(${Math.cos(angle) * far * 1.15}px, ${Math.sin(angle) * far + 180}px) rotate(900deg)`, opacity: 0 }
+    ], { duration: 1200 + Math.random() * 700, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => bit.remove();
+  }
 }
-addEventListener('scroll', drawStory, { passive: true });
-addEventListener('resize', drawStory);
-drawStory();
+
+/* A small moving picture of each kind of material. */
+const art = category => {
+  const dots = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
+  const picture = {
+    'Industrial Slag': dots(6, i => `<path class="hop" style="animation-delay:-${i * 0.35}s" d="M${28 + i * 27} ${58 - (i % 2) * 10}l6-17l16-5l11 13l-8 14z" fill="${i % 2 ? '#6b6f76' : '#9aa0a8'}" stroke="#16324f" stroke-width="2"/>`),
+    'Fly Ash': dots(22, i => `<circle class="float" style="animation-delay:-${i * 0.23}s" cx="${18 + (i * 47) % 170}" cy="${22 + (i * 29) % 45}" r="${3 + (i % 4) * 2}" fill="${i % 3 ? '#8a8f97' : '#5b6068'}"/>`),
+    'Polymers/Scrap': dots(6, i => `<g class="hop" style="animation-delay:-${i * 0.22}s"><path d="M${30 + i * 27} 66v-28l5-9v-7h7v7l5 9v28z" fill="${['#1a63a8', '#1d7047', '#ffc531'][i % 3]}" stroke="#16324f" stroke-width="2"/></g>`),
+    'Chemical Byproduct': dots(3, i => `<g transform="translate(${42 + i * 48} 22)"><rect width="34" height="46" rx="5" fill="${i === 1 ? '#ffc531' : '#1d7047'}" stroke="#16324f" stroke-width="3"/><path d="M0 13h34M0 33h34" stroke="#16324f" stroke-width="2"/></g><circle class="rise" style="animation-delay:-${i * 0.6}s" cx="${59 + i * 48}" cy="16" r="6" fill="#fff"/>`)
+  }[category] || '';
+  return `<svg class="art" viewBox="0 0 200 74" aria-hidden="true">${picture}</svg>`;
+};
+
+const seen = new IntersectionObserver(found => found.forEach(f => {
+  if (f.isIntersecting) { f.target.classList.add('in'); seen.unobserve(f.target); }
+}));
+
+/* Numbers climb from zero the first time you look at them. */
+function countUp() {
+  document.querySelectorAll('[data-to]').forEach(el => {
+    const to = Number(el.dataset.to), from = performance.now();
+    const step = now => {
+      const t = calm.matches ? 1 : Math.min(1, (now - from) / 1400);
+      el.textContent = el.dataset.before + num(to * (1 - (1 - t) ** 3)) + el.dataset.after;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    step(from);
+  });
+}
 
 /* ---------- Screens ---------- */
 function show(screen) {
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== screen; });
   document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', t.dataset.screen === screen));
+  if (screen === 'saved') countUp();
 }
 
 function renderListings() {
   const type = $('type').value, category = $('category').value, words = $('search').value.trim().toLowerCase();
   const list = state.listings.filter(l => (!type || l.type === type) && (!category || l.category === category)
     && `${l.title} ${l.material} ${l.category} ${l.company?.name}`.toLowerCase().includes(words));
-  $('listings').innerHTML = list.map(l => `
-    <article class="card ${l.type === 'SUPPLY' ? 'SUPPLY' : 'DEMAND'}">
+  $('listings').innerHTML = list.map((l, i) => `
+    <article class="card ${l.type === 'SUPPLY' ? 'SUPPLY' : 'DEMAND'}" style="--i:${i % 4}">
       <header>${l.type === 'SUPPLY' ? 'Has material' : 'Needs material'}</header>
+      ${art(l.category)}
       <div class="inside">
         <h3>${esc(l.title)}</h3>
         <p>${esc(l.company?.name)}, ${esc(l.location?.city)}</p>
@@ -58,12 +87,14 @@ function renderListings() {
         <button data-match="${esc(l._id)}">${l.type === 'SUPPLY' ? 'Find buyers' : 'Find sellers'}</button>
       </div>
     </article>`).join('') || '<p class="empty">Nothing here. Change the filters or add yours.</p>';
+  document.querySelectorAll('.card').forEach(card => seen.observe(card));
 }
 
 const stages = ['INITIATED', 'IN_NEGOTIATION', 'LOGISTICS_DISPATCHED', 'DELIVERED_VERIFIED'];
 const stageNames = ['Asked', 'Price agreed', 'Truck on the way', 'Delivered'];
 const nextButton = ['Agree the price', 'Send the truck', 'It arrived'];
-const truckIcon = '<svg viewBox="0 0 64 34" aria-hidden="true"><path d="M2 4h38v22H2z" fill="#c2441f"/><path d="M42 10h12l8 9v7H42z" fill="#ffc531"/><g fill="#16324f"><circle cx="13" cy="27" r="6"/><circle cx="50" cy="27" r="6"/></g></svg>';
+const tyre = x => `<g class="tyre"><circle cx="${x}" cy="27" r="6" fill="#16324f"/><path d="M${x - 4} 27h8M${x} 23v8" stroke="#fff" stroke-width="1.5"/></g>`;
+const truckIcon = `<svg viewBox="0 0 64 34" aria-hidden="true"><path d="M2 4h38v22H2z" fill="#c2441f"/><path d="M42 10h12l8 9v7H42z" fill="#ffc531"/>${tyre(13)}${tyre(50)}</svg>`;
 
 function renderDeals() {
   $('dealList').innerHTML = state.deals.map(d => {
@@ -85,14 +116,17 @@ function renderDeals() {
 async function renderSaved() {
   const [impact, factors] = await Promise.all([api('/impact/aggregate'), api('/impact/benchmark-factors')]);
   $('numbers').innerHTML = [
-    [num(impact.totalWasteDivertedTons) + ' t', 'of leftovers used again'],
-    [num(impact.netCo2AvoidedTons) + ' t', 'of CO₂ not released'],
-    [num(impact.waterSavedLitres) + ' L', 'of water saved'],
-    ['₹' + num(impact.economicSavingsInr / 100000) + ' lakh', 'saved against buying new']
-  ].map(([big, small]) => `<div><strong>${big}</strong>${small}</div>`).join('');
+    [impact.totalWasteDivertedTons, '', ' t', 'of leftovers used again'],
+    [impact.netCo2AvoidedTons, '', ' t', 'of CO₂ not released'],
+    [impact.waterSavedLitres, '', ' L', 'of water saved'],
+    [impact.economicSavingsInr / 100000, '₹', ' lakh', 'saved against buying new']
+  ].map(([to, before, after, small]) => `<div><strong data-to="${to}" data-before="${before}" data-after="${after}">${before}${num(to)}${after}</strong>${small}</div>`).join('');
   const most = Math.max(1, ...impact.materialBreakdown.map(m => m.tons));
   $('bars').innerHTML = impact.materialBreakdown.map(m =>
     `<div class="bar"><span>${esc(m.category)}</span><i style="--w:${m.tons / most * 100}%"></i><b>${num(m.tons)} t</b></div>`).join('');
+  const trees = Math.min(60, Math.floor(impact.netCo2AvoidedTons / 100));
+  $('forest').innerHTML = Array.from({ length: trees }, (_, i) => `<i style="--i:${i}"></i>`).join('');
+  $('forestNote').textContent = trees ? 'Each tree above stands for 100 t of CO₂ not released.' : '';
   $('factors').innerHTML = Object.values(factors.benchmarkEmissionFactors).map(f =>
     `<tr><td>${esc(f.category)}</td><td>${esc(f.virginMaterialReplaced)}</td><td>${num(f.co2eAvoidedPerTon)} kg</td><td>${num(f.waterSavedLitersPerTon)} L</td></tr>`).join('');
 }
@@ -121,8 +155,9 @@ async function openMatches(id) {
       && [d.sourceListing, d.matchedListing].includes(target._id) && [d.sourceListing, d.matchedListing].includes(m.listingId));
     const parts = [['Same material', m.factors.materialCompatibility], ['Close by', m.factors.distanceScore], ['Right amount', m.factors.volumeScore]];
     return `
-    <div class="match">
-      <h3>${m.matchScore}% fit: ${esc(m.company.name)}</h3>
+    <div class="match" style="--i:${i}">
+      <div class="ring" style="--v:${m.matchScore}"><b>${m.matchScore}%</b></div>
+      <h3>${i ? '' : '<span class="best">Best pick</span> '}${esc(m.company.name)}</h3>
       <p>${m.company.distanceKm == null ? 'Distance unknown' : num(m.company.distanceKm) + ' km away'}. ${num(m.quantity)} t at ₹${num(m.pricePerTon)}. Avoids about ${num(m.potentialCo2SavingsKg / 1000)} t of CO₂.</p>
       ${parts.map(([name, v]) => `<div class="bar"><span>${name}</span><i style="--w:${v}%"></i><span>${v}%</span></div>`).join('')}
       <button data-deal-with="${i}" ${started ? 'disabled' : ''}>${started ? 'Deal already started' : 'Start a deal'}</button>
@@ -157,6 +192,12 @@ async function moveDeal(id) {
   road.style.setProperty('--at', at / 3);
   road.offsetWidth;
   road.style.setProperty('--at', (at + 1) / 3);
+  road.classList.add('driving');
+  setTimeout(() => {
+    road.classList.remove('driving');
+    if (at === 2) { const box = road.getBoundingClientRect(); burst(box.right - 40, box.top); }
+  }, 1800);
+  road.scrollIntoView({ block: 'center', behavior: 'smooth' });
   toast(['Price agreed. Money is held safely (pretend).', 'The truck has left.', 'Delivered! The savings are counted.'][at]);
 }
 
