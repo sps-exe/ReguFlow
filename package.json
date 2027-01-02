@@ -12,7 +12,7 @@
     "test:unit": "node --test tests/unit/*.test.js",
     "test:e2e": "node --test tests/e2e/*.test.js",
     "seed": "node scripts/seed.js",
-    "start": "node server/server.js"
+    "start": "node --liftoff-only --max-old-space-size=200 server/server.js"
   },
   "keywords": [
     "circular-economy",

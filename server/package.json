@@ -4,7 +4,7 @@
   "description": "ReguFlow: tells a business what its leftovers are good for, who can use them, and whether the trip is worth it",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --liftoff-only --max-old-space-size=200 server.js",
     "dev": "node --watch server.js",
     "test": "node --test test/app.test.js"
   },
