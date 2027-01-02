@@ -221,7 +221,7 @@ body:has(#demo:not([hidden])) { display: flex; flex-direction: column; }
 .trip.no { background: #fbd9cd; color: #8a2a0c; }
 
 /* My stuff */
-#mine h3 { margin-top: 1.75rem; }
+#mine > h3 { margin-top: 1.75rem; }
 #alertList + p { margin-top: .9rem; }
 dialog .numbers { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .stars { color: #8a5a00; font-weight: 700; white-space: nowrap; }

@@ -246,8 +246,8 @@ async function loadDeals() {
   const { deals } = await api('/deals');
   state.deals = deals;
   const done = deals.filter(d => d.status === 'DONE');
-  const weight = done.reduce((sum, d) => sum + (d.unit === 'tonne' ? d.quantity : d.unit === 'kg' ? d.quantity / 1000 : 0), 0);
-  $('numbers').innerHTML = [[done.length, 'things back at work'], [weight.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' t', 'kept out of the dump'], [rupees(done.reduce((sum, d) => sum + d.price * d.quantity, 0)), 'agreed in those deals']]
+  const weight = done.reduce((sum, d) => sum + (d.unit === 'tonne' ? d.quantity * 1000 : d.unit === 'kg' ? d.quantity : 0), 0);
+  $('numbers').innerHTML = [[done.length, done.length === 1 ? 'thing back at work' : 'things back at work'], [weight < 1000 ? `${weight} kg` : (weight / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' t', 'kept out of the dump'], [rupees(done.reduce((sum, d) => sum + d.price * d.quantity, 0)), 'agreed in those deals']]
     .map(([big, small]) => `<div><strong>${big}</strong>${small}</div>`).join('');
   $('deals').innerHTML = deals.map(d => `<article class="deal" data-deal="${d.id}">
       <h3>${esc(d.title)}</h3>
