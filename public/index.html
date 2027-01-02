@@ -3,50 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ReguFlow: sell what you do not need, from lathes to mixers</title>
-  <meta name="description" content="A marketplace for things you no longer need: industrial machines, leftover material, furniture, kitchen equipment and more.">
+  <title>ReguFlow: find out what your leftovers are good for</title>
+  <meta name="description" content="Tell ReguFlow what your business has left over. It tells you what it is good for, who can use it, and whether the trip is worth it.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ffc531'/><path d='M7 12h14l-4-4m8 12H11l4 4' stroke='%2316324f' stroke-width='3' fill='none'/></svg>">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@700;800&display=swap">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <script src="/calm.js"></script>
 </head>
 <body>
-  <header>
+  <a class="skip" href="#browse">Skip to the posts</a>
+  <header class="top">
     <a class="logo" href="#home">Regu<span>Flow</span></a>
-    <nav>
+    <nav aria-label="Main">
       <button class="plain" id="motion">Turn animations on</button>
+      <a href="#guide">Guide</a>
       <a href="#browse">Browse</a>
       <a href="#messages" class="private" hidden>Messages <b id="unread" hidden></b></a>
-      <a href="#mine" class="private" hidden>My posts</a>
+      <a href="#mine" class="private" hidden>My stuff</a>
       <button class="plain" id="signin">Sign in</button>
-      <a class="button" href="#sell">+ Sell</a>
+      <a class="button" href="#post">+ Post</a>
     </nav>
   </header>
+  <p id="demo" hidden>Demo mode: you can try everything, but nothing is kept when the server restarts.</p>
 
   <section id="story">
     <div class="stage">
       <div class="caption">
         <div class="on">
-          <h1>Don't need it? Someone does.</h1>
-          <p>A lathe in a workshop, a fridge at home, a sofa you are tired of. Put it on ReguFlow.</p>
+          <h1>Your leftovers are someone's raw material.</h1>
+          <form class="ask" data-ask>
+            <div class="modes"><label><input type="radio" name="mode" value="have" checked> I have</label><label><input type="radio" name="mode" value="need"> I need</label></div>
+            <input name="q" required maxlength="80" aria-label="What is it?" placeholder="slag, old lathe, cloth cuttings…" autocomplete="off">
+            <button>Who can use it?</button>
+          </form>
         </div>
         <div>
-          <h2>Take a photo and post it.</h2>
-          <p>Big factory machine or small kitchen thing, it takes a minute.</p>
+          <h2>You think it is waste. We look again.</h2>
+          <p>Slag can go into cement. Cloth cuttings can become cleaning rags. ReguFlow knows 40 kinds of leftovers and old machines.</p>
         </div>
         <div>
-          <h2>Talk and agree a price.</h2>
-          <p>Buyers send you a message or an offer. Your email and phone stay hidden.</p>
+          <h2>Is the trip worth it?</h2>
+          <p>We find who needs it, how far away they are, and whether the truck costs less than the load.</p>
         </div>
         <div>
-          <h2>It finds a new home.</h2>
-          <p>You get money and space back, and nothing goes to the dump.</p>
-          <a class="button" href="#browse">See what is for sale</a>
+          <h2>It goes to work again.</h2>
+          <p>Agree a price in the chat and hand it over.</p>
+          <a class="button" href="#browse">See who needs what</a>
         </div>
       </div>
       <div class="hud"><b id="hudText">Scroll to load the truck</b><i><i id="hudBar"></i></i><span class="hint" aria-hidden="true">↓</span></div>
-      <svg id="scene" viewBox="-500 0 1000 520" preserveAspectRatio="xMidYMax meet" overflow="visible" role="img" aria-label="A machine, a fridge, a sofa and a bicycle are loaded onto a truck, driven through town and delivered to new owners" font-family="Bricolage Grotesque, sans-serif" font-weight="800">
+      <svg id="scene" viewBox="-500 0 1000 520" preserveAspectRatio="xMidYMax meet" overflow="visible" role="img" aria-label="Slag, a lathe, cloth cuttings and an oven are loaded onto a truck and delivered to a cement plant, a workshop, a rag maker and a bakery" font-family="Bricolage Grotesque, sans-serif" font-weight="800">
         <defs>
           <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a45"/><stop offset=".55" stop-color="#d9481d"/><stop offset="1" stop-color="#9c2f10"/></linearGradient>
           <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9f8ff"/><stop offset=".5" stop-color="#8ecdf0"/><stop offset="1" stop-color="#3f86bd"/></linearGradient>
@@ -96,23 +102,44 @@
   </section>
 
   <main>
+    <section class="screen" id="guide" hidden>
+      <form class="ask" data-ask>
+        <div class="modes"><label><input type="radio" name="mode" value="have" checked> I have</label><label><input type="radio" name="mode" value="need"> I need</label></div>
+        <input name="q" required maxlength="80" aria-label="What is it?" placeholder="slag, old lathe, cloth cuttings…" autocomplete="off">
+        <button>Who can use it?</button>
+      </form>
+      <div id="answer"></div>
+      <h2>Everything in the guide</h2>
+      <div id="index"></div>
+    </section>
+
     <section class="screen" id="browse">
-      <h2>What do you need?</h2>
+      <h2>Who has it, who needs it</h2>
       <form id="search" class="searchbar" role="search">
-        <input name="q" type="search" placeholder="Try lathe, slag, sofa…" aria-label="Search">
-        <input name="city" placeholder="City" aria-label="City">
-        <select name="kind" aria-label="Type"><option value="">For sale and wanted</option><option value="SELL">For sale</option><option value="WANT">Wanted</option></select>
+        <input name="q" type="search" placeholder="Try slag, sand, oven…" aria-label="Search">
+        <input name="city" placeholder="City" aria-label="City" list="cities">
+        <select name="kind" aria-label="Type"><option value="">Has it and needs it</option><option value="SELL">Has it</option><option value="WANT">Needs it</option></select>
         <select name="sort" aria-label="Order"><option value="">Newest first</option><option value="low">Lowest price</option><option value="high">Highest price</option></select>
       </form>
-      <div class="chips" id="chips" role="group" aria-label="Category"></div>
+      <div class="chips" id="chips" role="group" aria-label="Kind of thing"></div>
       <div class="cards" id="listings"><p>Loading…</p></div>
       <button class="plain" id="more" hidden>Show more</button>
     </section>
 
     <section class="screen" id="mine" hidden>
-      <h2>My posts</h2>
-      <p>Mark something sold when it is gone, so people stop asking.</p>
+      <h2>My stuff</h2>
+      <div class="numbers" id="numbers"></div>
+      <h3>My deals</h3>
+      <div id="deals"></div>
+      <h3>My posts</h3>
       <div class="cards" id="myListings"></div>
+      <h3>My details</h3>
+      <form id="profile" class="profile">
+        <label>Name others see<input name="name" required maxlength="80"></label>
+        <label>Kind of business<input name="business" maxlength="60" placeholder="Bakery, workshop, steel plant"></label>
+        <label>City<input name="city" maxlength="60" list="cities"></label>
+        <button>Save</button>
+      </form>
       <p class="account"><button class="plain" id="signout">Sign out</button> <button class="plain" id="remove-account">Delete my account</button></p>
     </section>
 
@@ -122,6 +149,7 @@
         <div id="threads"></div>
         <div id="chat" hidden>
           <h3 id="chatTitle"></h3>
+          <div id="dealBar"></div>
           <div id="bubbles" aria-live="polite"></div>
           <form id="reply">
             <input name="body" maxlength="1000" placeholder="Write a message" aria-label="Message">
@@ -133,29 +161,26 @@
     </section>
   </main>
 
-  <dialog id="item" aria-labelledby="itemTitle">
-    <button class="plain close" data-close>Close</button>
-    <div id="itemBody"></div>
-  </dialog>
+  <dialog id="item" aria-labelledby="itemTitle"><button class="plain close" data-close>Close</button><div id="itemBody"></div></dialog>
+  <dialog id="slip" aria-labelledby="slipTitle"><button class="plain close" data-close>Close</button><div id="slipBody"></div></dialog>
 
   <dialog id="post" aria-labelledby="postTitle">
     <button class="plain close" data-close>Close</button>
     <h2 id="postTitle">Post something</h2>
     <form id="postForm">
-      <div class="switch" role="radiogroup" aria-label="What are you doing?">
-        <label><input type="radio" name="kind" value="SELL" checked> I am selling</label>
-        <label><input type="radio" name="kind" value="WANT"> I am looking for</label>
-      </div>
-      <label>Title<input name="title" required maxlength="80" placeholder="Drill machine, 13 mm"></label>
+      <div class="modes" role="radiogroup" aria-label="What are you doing?"><label><input type="radio" name="kind" value="SELL" checked> I have</label><label><input type="radio" name="kind" value="WANT"> I need</label></div>
+      <label>What is it?<input name="title" required maxlength="80" placeholder="Cotton cloth cuttings"></label>
+      <label>We think it is<select name="material"></select></label>
+      <p class="hintline" id="postHint"></p>
       <div class="pair">
-        <label>Category<select name="category"></select></label>
-        <label class="sell-only">Condition<select name="condition"><option>Used</option><option>Like new</option><option>New</option><option>Scrap</option></select></label>
-        <label><span id="priceLabel">Price in ₹</span><input name="price" type="number" min="0" max="1000000000" placeholder="Leave empty to discuss"></label>
-        <label>How many<input name="quantity" type="number" min="1" value="1" required></label>
+        <label id="categoryLabel">Kind of thing<select name="category"></select></label>
+        <label class="have-only">Condition<select name="condition"><option>Used</option><option>Like new</option><option>New</option><option>Needs repair</option><option>Scrap</option></select></label>
+        <label>Amount<input name="quantity" type="number" min="1" max="1000000000" value="1" required></label>
         <label>Counted in<select name="unit"><option>piece</option><option>kg</option><option>tonne</option><option>litre</option><option>metre</option><option>lot</option></select></label>
-        <label>City<input name="city" required maxlength="60"></label>
+        <label><span id="priceLabel">Price in ₹</span><input name="price" type="number" min="0" max="1000000000" placeholder="Empty: to discuss"></label>
+        <label>City<input name="city" required maxlength="60" list="cities"></label>
       </div>
-      <label>Details<textarea name="description" rows="3" maxlength="2000" placeholder="Age, size, faults, who collects it"></textarea></label>
+      <label>Details<textarea name="description" rows="3" maxlength="2000" placeholder="Age, size, faults, who loads it"></textarea></label>
       <label>Photos (up to 4)<input name="photos" type="file" accept="image/*" multiple></label>
       <div class="previews" id="previews"></div>
       <p class="warn" id="postError" role="alert"></p>
@@ -165,17 +190,29 @@
 
   <dialog id="login" aria-labelledby="loginTitle">
     <button class="plain close" data-close>Close</button>
-    <h2 id="loginTitle">Sign in</h2>
-    <p id="loginNote">You need an account to sell or to message a seller. Browsing is open to everyone.</p>
-    <div id="google"></div>
-    <p><small>We keep your name, email and photo from Google. Other people only see your name.</small></p>
+    <h2 id="loginTitle">Who are you?</h2>
+    <p>Look around without an account. To post or chat, choose one:</p>
+    <div class="choice">
+      <h3>Just trying it</h3>
+      <p>Chat and make deals with the example businesses. They answer by themselves. Gone after two days.</p>
+      <button id="guest">Try as a guest</button>
+    </div>
+    <div class="choice" id="googleChoice">
+      <h3>A real business</h3>
+      <p>Post for everyone to see and talk to other businesses. We keep your Google name and email. Others only see your name.</p>
+      <div id="google"></div>
+    </div>
+    <p class="warn" id="loginNote" role="alert"></p>
   </dialog>
 
+  <datalist id="cities"></datalist>
   <div id="toast" role="status"></div>
   <footer>
-    <span>Meet in a safe place and check the item before you pay. ReguFlow does not handle money.</span>
+    <span>The guide is a starting point, not legal or safety advice. Test material and check the rules before you move it. ReguFlow does not handle money or transport.</span>
     <a href="https://github.com/sps-exe/ReguFlow">Code on GitHub</a>
   </footer>
+  <script src="/guide.js"></script>
+  <script src="/cities.js"></script>
   <script src="/art.js"></script>
   <script src="/app.js"></script>
   <script src="/story.js"></script>

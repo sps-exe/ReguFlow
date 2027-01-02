@@ -43,13 +43,13 @@
 
   // Each thing waits in the air, drops onto the truck, rides, then rises above its new home.
   const CARGO = [
-    { art: 'machines', name: 'lathe', wait: -215, deck: -228, home: -228 },
-    { art: 'kitchen', name: 'fridge', wait: -95, deck: -160, home: -96 },
-    { art: 'furniture', name: 'sofa', wait: 28, deck: -88, home: 36 },
-    { art: 'vehicles', name: 'bicycle', wait: 160, deck: 8, home: 168 }
+    { art: 'minerals', name: 'slag', use: 'For cement', wait: -222, deck: -226, home: -228 },
+    { art: 'machines', name: 'old lathe', use: 'For training', wait: -92, deck: -138, home: -96 },
+    { art: 'paper', name: 'cloth cuttings', use: 'For rags', wait: 38, deck: -50, home: 36 },
+    { art: 'kitchen', name: 'oven', use: 'For a bakery', wait: 160, deck: 28, home: 168 }
   ];
-  const tag = (kind, label, colour) => `<g class="${kind}" transform="translate(0 -122)"><g><rect x="-44" y="-18" width="88" height="30" rx="15" fill="${colour}" stroke="#16324f" stroke-width="3"/><text y="3" text-anchor="middle" font-size="16" fill="${kind === 'sale' ? '#16324f' : '#fff'}">${label}</text></g></g>`;
-  el('cargo').innerHTML = CARGO.map((c, i) => `<g><g class="hover" style="animation-delay:-${i * 0.5}s"><g class="jiggle">${THINGS[c.art]}</g>${tag('sale', 'For sale', '#ffc531')}${tag('sold', 'Sold ✓', '#1d7047')}</g></g>`).join('');
+  const tag = (kind, label, colour) => `<g class="${kind}" transform="translate(0 -124)"><g><rect x="-64" y="-20" width="128" height="34" rx="17" fill="${colour}" stroke="#16324f" stroke-width="3"/><text y="4" text-anchor="middle" font-size="18" fill="#fff">${label}</text></g></g>`;
+  el('cargo').innerHTML = CARGO.map((c, i) => `<g><g class="hover" style="animation-delay:-${i * 0.5}s"><g class="jiggle">${THINGS[c.art]}</g>${tag('sale', 'Waste?', '#c2441f')}${tag('sold', c.use, '#1d7047')}</g></g>`).join('');
   const things = [...el('cargo').children];
 
   let done = false;
@@ -75,7 +75,7 @@
       // from waiting spot -> truck bed -> above the new home, along an arc
       const x = off ? truck + c.deck + (c.home - c.deck) * off : on < 1 ? c.wait + (c.deck - c.wait) * on : truck + c.deck;
       const y = off ? 408 - 138 * off - Math.sin(off * Math.PI) * 70 : 270 + 138 * on - Math.sin(on * Math.PI) * 60;
-      thing.setAttribute('transform', `translate(${x} ${y}) scale(.9)`);
+      thing.setAttribute('transform', `translate(${x} ${y}) scale(.86)`);
       thing.classList.toggle('waiting', on === 0 || off === 1);
       thing.classList.toggle('forSale', on === 0);
       thing.classList.toggle('isSold', off === 1);
@@ -88,7 +88,7 @@
     const step = p < 0.2 ? 0 : p < 0.45 ? 1 : p < 0.72 ? 2 : 3;
     captions.forEach((c, i) => c.classList.toggle('on', i === step));
     el('hudText').textContent = p < 0.05 ? 'Scroll to load the truck' : loading ? `Loading the ${loading}…`
-      : drive <= 0 ? 'Loading…' : drive < 1 ? 'On the way…' : p < 0.92 ? 'Delivering…' : 'All four have new owners!';
+      : drive <= 0 ? 'Loading…' : drive < 1 ? 'On the way…' : p < 0.92 ? 'Delivering…' : 'All four are useful again!';
     el('hudBar').style.width = `${p * 100}%`;
   }
 

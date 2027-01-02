@@ -1,6 +1,6 @@
 # Technical notes from the team
 
-> These describe the first version, built by the team: the matching core in `src/` and the coursework in `dbms/`. For the live app, see the [README](../README.md).
+> These describe the first version, built by the team: the matching core in `src/` and the coursework in `dbms/`. For the live app, see the [README](../../README.md).
 
 ## 4. Member 1 Backend Core Services & Matchmaking Gateway
 

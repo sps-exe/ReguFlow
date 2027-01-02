@@ -1,11 +1,13 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
-const { createApp, fit } = require('../server');
+const { createApp } = require('../server');
 const { openDatabase } = require('../db');
+const { match } = require('../match');
+const guide = require('../../public/guide.js');
 
 let db, server, base;
 before(async () => {
-  db = await openDatabase();
+  db = await openDatabase(process.env.TEST_DATABASE_URL);
   // Stands in for Google: the "credential" is just the person's name.
   const verifyGoogle = async name => {
     if (name === 'forged') throw new Error('bad token');
@@ -21,64 +23,152 @@ async function call(path, { method = 'GET', body, as, type = 'application/json' 
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer());
   return { status: res.status, data, cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
-const login = async name => (await call('/login', { method: 'POST', body: { credential: name } })).cookie;
-const post = { kind: 'SELL', title: 'Lathe machine', category: 'machines', condition: 'Used', price: 100, quantity: 1, unit: 'piece', city: 'Pune' };
+const post = (path, as, body = {}) => call(path, { method: 'POST', as, body });
+const login = async name => (await post('/login', null, { credential: name })).cookie;
+const guest = async () => (await post('/guest')).cookie;
+const lathe = { kind: 'SELL', title: 'Lathe machine', material: 'workshop-machine', condition: 'Used', price: 100, quantity: 1, unit: 'piece', city: 'Pune' };
 const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+const example = async title => (await call('/listings?q=' + encodeURIComponent(title))).data.listings.find(l => l.title.includes(title));
+
+test('the guide understands everyday words, plurals, typing mistakes and Hindi', () => {
+  for (const [said, id] of [['500 tonnes of slag', 'bf-slag'], ['old tyres', 'tyres'], ['plastic bottels', 'pet'], ['broken glasses', 'glass'], ['parali', 'straw'],
+    ['cardboard boxes', 'cardboard'], ['batteries', 'battery'], ['used cooking oil', 'cooking-oil'], ['CNC lathe', 'workshop-machine'], ['steel slag', 'steel-slag']]) {
+    assert.equal(guide.find(said)[0]?.id, id, said);
+  }
+  assert.deepEqual(guide.find('spaceship'), []);
+  assert.deepEqual(guide.find('  !! '), []);
+  assert.ok(guide.replacements('river sand').some(e => e.id === 'foundry-sand'));
+  for (const e of guide.ENTRIES) {
+    assert.ok(guide.CATEGORIES[e.category] && e.uses.length && e.uses.every(u => u.length === 3) && e.care, e.id);
+    assert.equal(guide.find(e.name)[0].id, e.id, `${e.name} finds itself`);
+  }
+});
+
+test('matching: same thing, stand-ins, distance and whether the trip pays', () => {
+  const slag = { kind: 'SELL', title: 'Slag', material: 'bf-slag', category: 'minerals', city: 'Jamshedpur', quantity: 500, unit: 'tonne', price: 750 };
+  const want = { kind: 'WANT', title: 'Slag', material: 'bf-slag', category: 'minerals', city: 'Chaibasa', quantity: 300, unit: 'tonne', price: 1100 };
+  const near = match(slag, want);
+  assert.equal(near.km, 49);
+  assert.equal(near.trip.worth, 'yes');
+  assert.deepEqual(match(want, slag), near, 'the same from both sides');
+  const far = match(slag, { ...want, city: 'Kochi' });
+  assert.equal(far.trip.worth, 'no');
+  assert.ok(far.score < near.score);
+  const sand = { ...slag, title: 'Foundry sand', material: 'foundry-sand' };
+  assert.match(match(sand, { ...want, title: 'River sand', material: null }).reasons[0], /job of river sand/);
+  assert.equal(match(slag, slag), null);
+  assert.equal(match(slag, { ...want, title: 'Cotton rags', material: 'cloth', category: 'paper' }), null);
+  assert.equal(match({ ...slag, title: 'Lathe', material: 'workshop-machine', category: 'machines' }, { ...want, title: 'Printing press', material: 'workshop-machine', category: 'machines' }), null, 'a lathe is not a press');
+  assert.equal(match(slag, { ...want, city: 'Somewhere' }).km, null);
+  assert.equal(match({ ...slag, title: 'Sawdust', material: 'sawdust', category: 'paper' }, { ...want, title: 'Rice husk or sawdust', material: 'rice-husk', category: 'bio' }).reasons[0], 'The same thing');
+});
 
 test('browsing needs no account; posting does', async () => {
   assert.ok((await call('/listings')).data.listings.length > 5);
-  assert.equal((await call('/listings', { method: 'POST', body: post })).status, 401);
-  assert.equal((await call('/me', { as: 'session=1.9999999999.forged' })).status, 401);
   assert.equal((await call('/listings?sort=constructor')).status, 200);
-  assert.equal((await call('/listings/1')).data.matches[0]?.title, 'Looking for a used CNC lathe', 'example posts show their matches');
-  assert.equal((await call('/login', { method: 'POST', body: { credential: 'forged' } })).status, 401);
+  assert.ok((await call('/fits?title=slag&material=bf-slag&city=Ranchi')).data.matches.length);
+  assert.equal((await post('/listings', null, lathe)).status, 401);
+  assert.equal((await call('/me', { as: 'session=1.9999999999.forged' })).data.user, null);
+  assert.equal((await post('/login', null, { credential: 'forged' })).status, 401);
   assert.equal((await call('/login', { method: 'POST', body: { credential: 'x' }, type: 'text/plain' })).status, 415);
 });
 
-test('post, search, photos, edit, sell, delete, and only by the owner', async () => {
+test('post, search, photos, edit, delete, and only by the owner', async () => {
   const seller = await login('asha'), other = await login('ravi');
-  assert.equal((await call('/listings', { method: 'POST', as: seller, body: { ...post, price: -1 } })).status, 400);
-  assert.equal((await call('/listings', { method: 'POST', as: seller, body: { ...post, photos: ['data:image/jpeg;base64,PHN2Zz4='] } })).status, 400);
-  const { data: { id } } = await call('/listings', { method: 'POST', as: seller, body: { ...post, title: 'Zebra lathe', photos: [jpeg] } });
+  assert.equal((await post('/listings', seller, { ...lathe, price: -1 })).status, 400);
+  assert.equal((await post('/listings', seller, { ...lathe, material: 'nonsense' })).status, 400);
+  assert.equal((await post('/listings', seller, { ...lathe, photos: ['data:image/jpeg;base64,PHN2Zz4='] })).status, 400);
+  const { data: { id } } = await post('/listings', seller, { ...lathe, title: 'Zebra lathe', photos: [jpeg] });
   const found = (await call('/listings?q=zebra')).data.listings;
   assert.equal(found.length, 1);
   assert.equal((await call('/listings?q=%25')).data.listings.length, 0, 'search treats % as a normal letter');
+  assert.ok((await call('/listings?q=rags')).data.listings.some(l => l.material === 'cloth'), 'search knows cloth can be rags');
   assert.equal((await call(`/photos/${found[0].photo}`)).data[0], 0xff);
-  for (const [method, body] of [['PUT', post], ['PATCH', { status: 'SOLD' }], ['DELETE', undefined]]) {
+  for (const [method, body] of [['PUT', lathe], ['PATCH', { status: 'SOLD' }], ['DELETE', undefined]]) {
     assert.equal((await call(`/listings/${id}`, { method, body, as: other })).status, 404, method);
   }
-  assert.equal((await call(`/listings/${id}`, { method: 'PUT', as: seller, body: { ...post, title: 'Zebra lathe', price: 250 } })).status, 200);
+  assert.equal((await call(`/listings/${id}`, { method: 'PUT', as: seller, body: { ...lathe, title: 'Zebra lathe', price: 250 } })).status, 200);
   const detail = (await call(`/listings/${id}`)).data;
   assert.equal(detail.listing.price, 250);
   assert.equal(detail.photos.length, 1, 'editing without new photos keeps the old ones');
+  assert.ok(detail.matches[0].post.title.includes('lathe'));
   assert.ok(!JSON.stringify(detail).includes('@example.test'), 'emails are never shown to others');
-  await call(`/listings/${id}`, { method: 'PATCH', as: seller, body: { status: 'SOLD' } });
-  assert.equal((await call('/listings?q=zebra')).data.listings.length, 0);
-  assert.equal((await call('/listings?mine=1', { as: seller })).data.listings.length, 1);
+  assert.equal((await call('/listings?mine=1', { as: seller })).data.listings[0].fits, 1);
   assert.equal((await call(`/listings/${id}`, { method: 'DELETE', as: seller })).status, 200);
   assert.equal((await call(`/listings/${id}`)).status, 404);
 });
 
-test('a chat is private to its two people and offers arrive', async () => {
+test('two people: private chat, offers, one deal, handed over', async () => {
   const seller = await login('meena'), buyer = await login('john'), stranger = await login('sam');
-  const { data: { id } } = await call('/listings', { method: 'POST', as: seller, body: post });
-  assert.equal((await call(`/listings/${id}/messages`, { method: 'POST', as: seller, body: { body: 'hi' } })).status, 400, 'own post');
-  assert.equal((await call('/listings/1/messages', { method: 'POST', as: buyer, body: { body: 'hi' } })).status, 400, 'example post');
-  assert.equal((await call(`/listings/${id}/messages`, { method: 'POST', as: buyer, body: {} })).status, 400, 'empty');
-  const { data: { thread } } = await call(`/listings/${id}/messages`, { method: 'POST', as: buyer, body: { body: 'Still there?', offer: 90 } });
-  assert.equal((await call('/me', { as: seller })).data.unread, 1);
+  const { data: { id } } = await post('/listings', seller, lathe);
+  assert.equal((await post(`/listings/${id}/messages`, seller, { body: 'hi' })).status, 400, 'own post');
+  assert.equal((await post(`/listings/${id}/messages`, buyer)).status, 400, 'empty');
+  const { data: { thread } } = await post(`/listings/${id}/messages`, buyer, { body: 'Still there?', offer: 90 });
+  const { data: { thread: second } } = await post(`/listings/${id}/messages`, stranger, { offer: 95 });
+  assert.equal((await call('/me', { as: seller })).data.unread, 2);
   assert.equal((await call(`/threads/${thread}`, { as: stranger })).status, 404);
-  assert.equal((await call(`/threads/${thread}/messages`, { method: 'POST', as: stranger, body: { body: 'x' } })).status, 404);
-  const seen = (await call(`/threads/${thread}`, { as: seller })).data;
-  assert.equal(seen.messages[0].offer, 90);
-  assert.equal(seen.thread.other, 'john');
-  assert.equal((await call('/me', { as: seller })).data.unread, 0);
+  assert.equal((await post(`/threads/${thread}/messages`, stranger, { body: 'x' })).status, 404);
+  const { data: { messages } } = await call(`/threads/${thread}`, { as: seller });
+  const message = messages[0].id;
+  assert.equal((await post(`/threads/${thread}/accept`, buyer, { message })).status, 400, 'nobody accepts their own offer');
+  assert.equal((await post(`/threads/${thread}/accept`, stranger, { message })).status, 404);
+  assert.equal((await post(`/threads/${thread}/accept`, seller, { message })).status, 201);
+  assert.equal((await post(`/threads/${thread}/accept`, seller, { message })).status, 400, 'not twice');
+  const other = (await call(`/threads/${second}`, { as: seller })).data.messages[0].id;
+  assert.equal((await post(`/threads/${second}/accept`, seller, { message: other })).status, 400, 'it is already gone');
+  assert.ok(!(await call('/listings')).data.listings.some(l => l.id === id));
+  const deal = (await call('/deals', { as: buyer })).data.deals[0];
+  assert.deepEqual([deal.price, deal.seller, deal.buyer, deal.selling], [90, 'meena', 'john', false]);
+  assert.equal((await post(`/deals/${deal.id}/done`, stranger)).status, 404);
+  assert.equal((await post(`/deals/${deal.id}/done`, buyer)).status, 201);
+  assert.equal((await call('/deals', { as: seller })).data.deals[0].status, 'DONE');
   assert.equal((await call('/me', { method: 'DELETE', as: buyer })).status, 200);
-  assert.equal((await call('/threads', { as: seller })).data.threads.length, 0, 'deleting an account removes its chats');
+  assert.equal((await call('/threads', { as: seller })).data.threads.length, 1, 'deleting an account removes its chats');
 });
 
-test('matches need a shared word, and the same city ranks higher', () => {
-  const sell = { title: 'CNC lathe', city: 'Pune' };
-  assert.ok(fit(sell, { title: 'Need lathes', city: 'Pune' }) > fit(sell, { title: 'Need a lathe', city: 'Delhi' }));
-  assert.equal(fit(sell, { title: 'Need a drill', city: 'Pune' }), 0);
+test('a guest can try everything with the examples, and stays out of sight', async () => {
+  const me = await guest(), real = await login('kiran');
+  const mine = (await post('/listings', me, { ...lathe, title: 'Guest lathe', photos: [jpeg] })).data.id;
+  assert.equal((await call(`/listings/${mine}`, { as: me })).status, 200);
+  const photo = (await call(`/listings/${mine}`, { as: me })).data.photos[0];
+  assert.equal((await call(`/listings/${mine}`, { as: real })).status, 404);
+  assert.equal((await call(`/photos/${photo}`)).status, 404);
+  assert.ok(!(await call('/listings?q=Guest')).data.listings.length);
+
+  const realPost = (await post('/listings', real, lathe)).data.id;
+  assert.equal((await post(`/listings/${realPost}/messages`, me, { body: 'hi' })).status, 403);
+
+  const mixer = await example('Dough mixer, 40');
+  const { data: { thread } } = await post(`/listings/${mixer.id}/messages`, me, { offer: 1000 });
+  let chat = (await call(`/threads/${thread}`, { as: me })).data;
+  assert.equal(chat.messages.at(-1).offer, 25200, 'a low offer gets a counter-offer');
+  assert.equal((await post(`/threads/${thread}/accept`, me, { message: chat.messages.at(-1).id })).status, 201);
+  chat = (await call(`/threads/${thread}`, { as: me })).data;
+  assert.equal(chat.thread.deal.price, 25200);
+  assert.ok(await example('Dough mixer, 40'), 'example posts stay for the next visitor');
+
+  const wanted = await example('Slag for cement');
+  const sold = (await post(`/listings/${wanted.id}/messages`, me, { offer: 1150 })).data.thread;
+  assert.equal((await call(`/threads/${sold}`, { as: me })).data.thread.deal.price, 1150);
+  assert.equal((await call('/deals', { as: me })).data.deals.filter(d => d.selling).length, 1);
+});
+
+test('three reports hide a post; daily limits hold', async () => {
+  const owner = await login('spammer');
+  const id = (await post('/listings', owner, { ...lathe, title: 'Spam' })).data.id;
+  assert.equal((await post(`/listings/${id}/report`, await guest())).status, 403);
+  for (const name of ['r1', 'r1', 'r2']) await post(`/listings/${id}/report`, await login(name));
+  assert.equal((await call(`/listings/${id}`)).status, 200);
+  await post(`/listings/${id}/report`, await login('r3'));
+  assert.equal((await call(`/listings/${id}`)).status, 404);
+  const me = await guest(), codes = [];
+  for (let i = 0; i < 4; i++) codes.push((await post('/listings', me, lathe)).status);
+  assert.deepEqual(codes, [201, 201, 201, 429]);
+});
+
+test('an unreachable database falls back to demo mode instead of going down', async () => {
+  const spare = await openDatabase('postgres://x:x@127.0.0.1:1/x');
+  assert.equal(spare.permanent, false);
+  assert.ok((await spare.query('SELECT count(*)::int AS n FROM listings')).rows[0].n > 5);
+  await spare.close();
 });

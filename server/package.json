@@ -1,7 +1,7 @@
 {
   "name": "reguflow-server",
   "version": "2.0.0",
-  "description": "ReguFlow web app: resale marketplace with Google sign-in, photos, wanted posts, matching and chat",
+  "description": "ReguFlow: tells a business what its leftovers are good for, who can use them, and whether the trip is worth it",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

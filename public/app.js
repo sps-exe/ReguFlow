@@ -1,7 +1,11 @@
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const rupees = n => n === null ? 'Ask for price' : '₹' + Number(n).toLocaleString('en-IN');
-const state = { user: null, category: '', page: 0, clientId: '', thread: null, editing: null };
+const state = { user: null, category: '', page: 0, clientId: '', thread: null, editing: null, draft: null, deals: [] };
+const LABELS = Guide.CATEGORIES;
+const per = unit => unit === 'piece' ? '' : ` a ${unit}`;
+const amount = (n, unit) => `${Number(n).toLocaleString('en-IN')} ${unit}${n === 1 || unit === 'kg' ? '' : 's'}`;
+const link = (name, value) => `#${name}=${encodeURIComponent(value)}`;
 
 async function api(path, method = 'GET', body) {
   const res = await fetch('/api' + path, { method, headers: body && { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -35,20 +39,22 @@ function burst(x = innerWidth / 2, y = innerHeight / 2) {
 }
 
 /* ---------- Cards ---------- */
+const priceOf = l => `${l.kind === 'WANT' && l.price !== null ? 'Pays ' : ''}${rupees(l.price)}${l.price !== null && per(l.unit) ? ` <small>${per(l.unit)}</small>` : ''}`;
 function card(l, i, mine) {
-  const sold = l.status === 'SOLD';
-  return `<article class="card ${l.kind}${sold ? ' sold' : ''}" style="--i:${i % 8}">
+  const gone = l.status === 'SOLD';
+  return `<article class="card ${l.kind}${gone ? ' sold' : ''}" style="--i:${i % 8}">
     <a href="#item=${l.id}">
       <div class="shot">${l.photo ? `<img src="/api/photos/${l.photo}" alt="" loading="lazy">` : picture(l.category)}
-        <span class="tag">${sold ? 'Sold' : l.kind === 'SELL' ? 'For sale' : 'Wanted'}</span></div>
+        <span class="tag">${gone ? 'Gone' : l.kind === 'SELL' ? 'Has it' : 'Needs it'}</span></div>
       <div class="inside">
-        <p class="price">${l.kind === 'WANT' && l.price !== null ? 'Pays ' : ''}${rupees(l.price)}${l.price !== null && l.unit !== 'piece' ? ` <small>a ${esc(l.unit)}</small>` : ''}</p>
+        <p class="price">${priceOf(l)}</p>
         <h3>${esc(l.title)}</h3>
-        <p>${esc(l.city)}${l.quantity > 1 ? `, ${l.quantity} ${esc(l.unit)}${l.unit === 'piece' ? 's' : ''}` : ''}</p>
+        <p>${amount(l.quantity, esc(l.unit))}, ${esc(l.city)}</p>
+        ${mine ? (l.fits ? `<p class="fits">${l.fits} ${l.fits === 1 ? 'match' : 'matches'} now</p>` : '') : `<p>${esc(l.owner)}</p>`}
       </div>
     </a>
     ${mine ? `<div class="actions">
-      <button data-sold="${l.id}" data-to="${sold ? 'OPEN' : 'SOLD'}">${sold ? 'Put back' : 'Mark sold'}</button>
+      <button data-sold="${l.id}" data-to="${gone ? 'OPEN' : 'SOLD'}">${gone ? 'Put back' : 'Mark gone'}</button>
       <button class="plain" data-edit="${l.id}">Edit</button>
       <button class="plain" data-delete="${l.id}">Delete</button>
     </div>` : ''}
@@ -66,13 +72,13 @@ async function loadListings(more = false) {
   const query = new URLSearchParams(new FormData($('search')));
   query.set('category', state.category);
   query.set('page', state.page);
-  const mineNow = ++asked;
+  const turn = ++asked;
   try {
     const { listings, more: hasMore } = await api('/listings?' + query);
-    if (mineNow !== asked) return; // a newer search is on its way
+    if (turn !== asked) return; // a newer search is on its way
     const html = listings.map((l, i) => card(l, i)).join('');
     if (more) $('listings').insertAdjacentHTML('beforeend', html);
-    else $('listings').innerHTML = html || '<p class="empty">Nothing here yet. Change the search, or post that you are looking for it.</p>';
+    else $('listings').innerHTML = html || '<p class="empty">Nothing here yet. Change the search, or post that you need it.</p>';
     $('more').hidden = !hasMore;
     reveal($('listings'));
   } catch (error) {
@@ -80,10 +86,62 @@ async function loadListings(more = false) {
   }
 }
 
-async function loadMine() {
-  const { listings } = await api('/listings?mine=1');
-  $('myListings').innerHTML = listings.map((l, i) => card(l, i, true)).join('') || '<p class="empty">You have not posted anything yet. Press + Sell.</p>';
-  reveal($('myListings'));
+/* ---------- Matches ---------- */
+function tripLine(trip) {
+  if (!trip) return '';
+  const words = { yes: 'Worth the trip', tight: 'Tight: the truck eats most of it', no: 'Too far: the truck costs more than the load' };
+  return `<small class="trip ${trip.worth}">${words[trip.worth]}</small><small>Truck about ${rupees(trip.truck)} for a load worth ${rupees(trip.value)}</small>`;
+}
+const matchList = matches => `<div class="matches">${matches.map((m, i) => `<a href="#item=${m.post.id}" style="--i:${i}">
+  <div class="ring" style="--v:${m.score}">${m.score}%</div>
+  <span><b>${esc(m.post.title)}</b><small>${esc(m.post.owner)}, ${esc(m.post.city)}. ${priceOf(m.post)}</small><small>${esc(m.reasons.join(', '))}</small>${tripLine(m.trip)}</span></a>`).join('')}</div>`;
+
+/* ---------- The guide ---------- */
+const entryCard = e => `<div class="found">
+    <div class="source">${picture(e.category)}<h2>${esc(e.name)}</h2></div>
+    <ul class="uses">${e.uses.map(([use, who, how], i) => `<li style="--i:${i}"><b>${esc(use)}</b><span>Who: ${esc(who)}</span><span>First: ${esc(how)}</span></li>`).join('')}</ul>
+  </div>
+  ${e.controlled ? `<p class="rule">${esc(e.controlled)}</p>` : ''}
+  <p class="care"><b>Take care:</b> ${esc(e.care)}</p>`;
+
+let guideTurn = 0;
+async function showGuide(value = '') {
+  const need = value.startsWith('need/'), q = value.replace(/^(have|need)\//, '').trim();
+  const form = $('guide').querySelector('.ask');
+  form.elements.mode.value = need ? 'need' : 'have';
+  form.elements.q.value = q;
+  modeChanged(form);
+  const turn = ++guideTurn, box = $('answer');
+  if (!q) { box.innerHTML = ''; return; }
+  const same = Guide.find(q), instead = Guide.replacements(q);
+  const first = need ? null : same[0];
+  let html;
+  if (need) {
+    html = instead.length ? `<h2>You could use these instead of ${esc(q)}</h2><div class="cards flat">${instead.map((e, i) => `<article class="card in" style="--i:${i}"><a href="${link('guide', 'have/' + e.name)}"><div class="shot">${picture(e.category)}</div><div class="inside"><h3>${esc(e.name)}</h3><p>${esc(e.care)}</p></div></a></article>`).join('')}</div>`
+      : same.length ? `<h2>${esc(same[0].name)}</h2>` : `<h2>We do not know a replacement for “${esc(q)}” yet</h2><p>You can still post that you need it.</p>`;
+  } else if (first) {
+    html = `${entryCard(first)}${same.length > 1 ? `<p class="also">Not that? Maybe: ${same.slice(1, 5).map(e => `<a href="${link('guide', 'have/' + e.name)}">${esc(e.name)}</a>`).join('')}</p>` : ''}`;
+  } else html = `<h2>We do not know “${esc(q)}” yet</h2><p>Try a simpler word, or look through the guide below. You can still post it: someone may be searching for it.</p>`;
+  box.innerHTML = `${html}
+    <div class="next"><button data-draft>${need ? 'Post that I need it' : 'Post mine'}</button>
+      <label>My city <input id="myCity" list="cities" maxlength="60" value="${esc(localStorage.city || '')}" placeholder="For distances"></label></div>
+    <div id="nearby"></div>`;
+  state.draft = { kind: need ? 'WANT' : 'SELL', title: q, material: same[0]?.id || '' };
+  $('myCity').addEventListener('change', () => { localStorage.city = $('myCity').value.trim(); nearby(); });
+  async function nearby() {
+    try {
+      const { matches } = await api('/fits?' + new URLSearchParams({ ...state.draft, city: localStorage.city || '' }));
+      if (turn !== guideTurn) return;
+      $('nearby').innerHTML = matches.length ? `<h2>${need ? 'They have it now' : 'They need it now'}</h2>${matchList(matches)}`
+        : `<p class="empty">Nobody has posted ${need ? 'this' : 'that they need this'} yet. Post yours and they can find you.</p>`;
+    } catch (error) { toast(error.message); }
+  }
+  await nearby();
+}
+function modeChanged(form) {
+  const need = form.elements.mode.value === 'need';
+  form.elements.q.placeholder = need ? 'river sand, coal, cleaning rags…' : 'slag, old lathe, cloth cuttings…';
+  form.querySelector('button').textContent = need ? 'What can I use?' : 'Who can use it?';
 }
 
 /* ---------- One post ---------- */
@@ -92,33 +150,32 @@ async function openItem(id) {
   if (!$('item').open) $('item').showModal();
   try {
     const { listing: l, photos, matches } = await api('/listings/' + encodeURIComponent(id));
-    const own = state.user?.id === l.user_id;
-    const ask = l.kind === 'SELL' ? 'Is this still available?' : 'I have what you are looking for.';
+    const own = state.user?.id === l.user_id, entry = Guide.byId(l.material), selling = l.kind === 'SELL';
     $('itemBody').innerHTML = `
       <div class="gallery">${photos.map(p => `<img src="/api/photos/${p}" alt="Photo of ${esc(l.title)}">`).join('') || picture(l.category)}</div>
-      <p class="price">${l.kind === 'WANT' && l.price !== null ? 'Pays ' : ''}${rupees(l.price)}${l.price !== null && l.unit !== 'piece' ? ` <small>a ${esc(l.unit)}</small>` : ''}</p>
+      <p class="price">${priceOf(l)}</p>
       <h2 id="itemTitle">${esc(l.title)}</h2>
-      <p class="facts">${[l.kind === 'SELL' ? 'For sale' : 'Wanted', LABELS[l.category], l.condition, `${l.quantity} ${l.unit}`, l.city].filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('')}</p>
+      <p class="facts">${[selling ? 'Has it' : 'Needs it', LABELS[l.category], l.condition, amount(l.quantity, l.unit), l.city].filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('')}</p>
       <p class="words">${esc(l.description)}</p>
-      <p>Posted by <b>${esc(l.seller || 'ReguFlow (example)')}</b></p>
-      ${!l.user_id ? '<p class="warn">This is an example post to show how ReguFlow works.</p>'
-        : own ? '<p><b>This is your post.</b> You will see messages under Messages.</p>'
-        : l.status === 'SOLD' ? '<p class="warn">Already sold.</p>'
+      <p>From <b>${esc(l.owner)}</b>${l.business ? `, ${esc(l.business)}` : ''}${l.owner_kind === 'example' ? ' (example business, answers by itself)' : ''}</p>
+      ${entry?.controlled ? `<p class="rule">${esc(entry.controlled)}</p>` : ''}
+      ${entry && selling ? `<p class="care"><b>Good for:</b> ${esc(entry.uses.map(u => u[0].toLowerCase()).join(', '))}. <a href="${link('guide', 'have/' + entry.name)}">See how</a></p>` : ''}
+      ${own ? '<p><b>This is your post.</b></p>' : l.status === 'SOLD' ? '<p class="warn">Already gone.</p>'
         : `<form id="contact" data-id="${l.id}">
-            <label>Message<input name="body" maxlength="1000" value="${ask}"></label>
-            <label>Your offer in ₹ (optional)<input name="offer" type="number" min="1"></label>
+            <label>Message<input name="body" maxlength="1000" value="${selling ? 'Is this still available?' : 'I have what you need.'}"></label>
+            <label>${selling ? 'Your offer' : 'Your price'} in ₹${per(l.unit)} (optional)<input name="offer" type="number" min="1"></label>
             <p class="warn" role="alert"></p>
             <button>Send</button>
           </form>`}
-      ${matches.length ? `<h3>${l.kind === 'SELL' ? 'People looking for this' : 'Posts that may have it'}</h3>
-        <div class="matches">${matches.map((m, i) => `<a href="#item=${m.id}" style="--i:${i}">${picture(m.category)}<span><b>${esc(m.title)}</b><br>${rupees(m.price)}, ${esc(m.city)}</span></a>`).join('')}</div>` : ''}`;
+      ${matches.length ? `<h3>${selling ? 'Who needs this' : 'Who has this'}</h3>${matchList(matches)}` : ''}
+      ${!own && l.owner_kind === 'google' ? `<p><button class="linklike" data-report="${l.id}">Report this post</button></p>` : ''}`;
     $('item').scrollTop = 0;
   } catch (error) {
     $('itemBody').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
   }
 }
 
-/* ---------- Selling ---------- */
+/* ---------- Posting ---------- */
 /* Shrinks a photo in the browser so uploads are quick and the database stays small. */
 async function shrink(file) {
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -131,37 +188,92 @@ async function shrink(file) {
   return canvas.toDataURL('image/jpeg', 0.75);
 }
 
-let shots = [];
-function kindChanged() {
-  const want = $('postForm').elements.kind.value === 'WANT';
-  document.querySelector('.sell-only').hidden = want;
-  $('priceLabel').textContent = want ? 'You can pay ₹' : 'Price in ₹';
+let shots = [], guessed = true;
+function postChanged() {
+  const f = $('postForm').elements, want = f.kind.value === 'WANT';
+  document.querySelector('.have-only').hidden = want;
+  $('priceLabel').textContent = `${want ? 'You pay' : 'Price'} in ₹${per(f.unit.value)}`;
+  const entry = Guide.byId(f.material.value);
+  $('categoryLabel').hidden = !!entry;
+  $('postHint').textContent = !entry ? '' : want ? `We will look for ${entry.name.toLowerCase()}.` : `Good for: ${entry.uses.map(u => u[0].toLowerCase()).join(', ')}. ${entry.controlled || ''}`;
 }
 function openPost(listing) {
   const form = $('postForm');
   state.editing = listing?.id || null;
   form.reset();
   shots = [];
+  guessed = !listing?.id;
   $('previews').innerHTML = $('postError').textContent = '';
-  if (listing) for (const name of ['kind', 'title', 'category', 'condition', 'price', 'quantity', 'unit', 'city', 'description']) {
-    form.elements[name].value = listing[name] ?? (name === 'condition' ? 'Used' : '');
+  const start = { city: state.user.city || localStorage.city || '', ...listing };
+  for (const name of ['kind', 'title', 'material', 'category', 'condition', 'price', 'quantity', 'unit', 'city', 'description']) {
+    if (start[name] !== undefined && start[name] !== null) form.elements[name].value = start[name];
   }
-  $('postTitle').textContent = listing ? 'Edit your post' : 'Post something';
-  $('postButton').textContent = listing ? 'Save' : 'Post it';
-  kindChanged();
+  $('postTitle').textContent = state.editing ? 'Edit your post' : 'Post something';
+  $('postButton').textContent = state.editing ? 'Save' : 'Post it';
+  postChanged();
   $('post').showModal();
+}
+
+/* ---------- Deals ---------- */
+const tyre = x => `<circle cx="${x}" cy="27" r="6" fill="#16324f"/><circle cx="${x}" cy="27" r="2.4" fill="#fff"/>`;
+const truckIcon = `<svg viewBox="0 0 64 34" aria-hidden="true"><path d="M2 21h38v5H2zM44 6h9l8 11v9H42V8q0-2 2-2z" fill="#c2441f"/><path d="M47 9h5l5 8H47z" fill="#d6ecf5"/><path d="M8 21v-9h12v9zM23 21V8h13v13z" fill="#ffc531"/>${tyre(13)}${tyre(50)}</svg>`;
+async function loadDeals() {
+  const { deals } = await api('/deals');
+  state.deals = deals;
+  const done = deals.filter(d => d.status === 'DONE');
+  const weight = done.reduce((sum, d) => sum + (d.unit === 'tonne' ? d.quantity : d.unit === 'kg' ? d.quantity / 1000 : 0), 0);
+  $('numbers').innerHTML = [[done.length, 'things back at work'], [weight.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' t', 'kept out of the dump'], [rupees(done.reduce((sum, d) => sum + d.price * d.quantity, 0)), 'agreed in those deals']]
+    .map(([big, small]) => `<div><strong>${big}</strong>${small}</div>`).join('');
+  $('deals').innerHTML = deals.map(d => `<article class="deal" data-deal="${d.id}">
+      <h3>${esc(d.title)}</h3>
+      <p>You ${d.selling ? 'give' : 'get'} ${amount(d.quantity, esc(d.unit))} at ${rupees(d.price)}${per(d.unit)}. ${d.selling ? 'To' : 'From'} <b>${esc(d.selling ? d.buyer : d.seller)}</b>.</p>
+      <div class="road" style="--at:${d.status === 'DONE' ? 1 : 0}">${truckIcon}</div>
+      <div class="steps"><span>Price agreed</span><span>Handed over${d.status === 'DONE' ? ' ✓' : ''}</span></div>
+      <div class="actions">${d.status === 'DONE' ? '' : `<button data-done="${d.id}">Mark as handed over</button>`}<button class="plain" data-slip="${d.id}">Handover slip</button><button class="plain" data-thread="${d.thread}">Open chat</button></div>
+    </article>`).join('') || '<p class="empty">No deals yet. Open a post and send an offer.</p>';
+}
+async function finishDeal(id) {
+  await api(`/deals/${id}/done`, 'POST', {});
+  await loadDeals();
+  // Draw the truck at the start, then let it drive.
+  const road = document.querySelector(`[data-deal="${id}"] .road`);
+  if (road) {
+    road.style.setProperty('--at', 0);
+    road.offsetWidth;
+    road.style.setProperty('--at', 1);
+  }
+  setTimeout(burst, 1500);
+  toast('Handed over. It is back at work.');
+}
+function openSlip(id) {
+  const d = state.deals.find(x => x.id === id), e = Guide.byId(d.material);
+  const rows = [['Thing', d.title], ['Amount', amount(d.quantity, d.unit)], ['Price', `${rupees(d.price)}${per(d.unit)}, ${rupees(d.price * d.quantity)} in all`], ['From', d.seller], ['To', d.buyer], ['Pick-up city', d.city], ['Agreed on', new Date(d.created_at).toLocaleDateString('en-IN', { dateStyle: 'long' })]];
+  $('slipBody').innerHTML = `<h2 id="slipTitle">Handover slip ${d.id}</h2>
+    <table class="slip">${rows.map(([a, b]) => `<tr><th>${a}</th><td>${esc(b)}</td></tr>`).join('')}</table>
+    ${e ? `<p><b>Take care:</b> ${esc(e.care)}</p>${e.controlled ? `<p><b>Rules:</b> ${esc(e.controlled)}</p>` : ''}` : ''}
+    <div class="sign"><span>Given by</span><span>Received by</span></div>
+    <p><small>A note between the two businesses. Not a tax invoice or a legal waste manifest.</small></p>
+    <button id="print">Print</button>`;
+  $('slip').showModal();
+}
+
+async function loadMine() {
+  const [{ listings }] = await Promise.all([api('/listings?mine=1'), loadDeals()]);
+  $('myListings').innerHTML = listings.map((l, i) => card(l, i, true)).join('') || '<p class="empty">You have not posted anything yet. Press + Post.</p>';
+  reveal($('myListings'));
+  for (const name of ['name', 'business', 'city']) $('profile').elements[name].value = state.user[name];
 }
 
 /* ---------- Messages ---------- */
 async function loadThreads() {
   const { threads } = await api('/threads');
-  $('threads').innerHTML = threads.map(t => `<button class="thread${t.id === state.thread ? ' on' : ''}" data-thread="${t.id}">
-    <b>${esc(t.other)}</b>${t.unread ? `<i>${t.unread}</i>` : ''}<span>${esc(t.title)}</span></button>`).join('')
-    || '<p class="empty">No messages yet. Open a post and say hello.</p>';
   if (state.thread && !threads.some(t => t.id === state.thread)) { // its post was deleted
     state.thread = null;
     $('chat').hidden = true;
   }
+  $('threads').innerHTML = threads.map(t => `<button class="thread${t.id === state.thread ? ' on' : ''}" data-thread="${t.id}">
+    <b>${esc(t.other)}</b>${t.unread ? `<i>${t.unread}</i>` : ''}<span>${esc(t.title)}${t.deal_status ? ` (${t.deal_status === 'DONE' ? 'handed over' : 'deal'})` : ''}</span></button>`).join('')
+    || '<p class="empty">No messages yet. Open a post and say hello.</p>';
 }
 
 let drawn = '';
@@ -171,12 +283,23 @@ async function loadChat() {
   if (id !== state.thread) return;
   $('chat').hidden = false;
   $('chatTitle').innerHTML = `${esc(thread.other)} about <a href="#item=${thread.listing}">${esc(thread.title)}</a>`;
-  const key = `${id}:${messages.at(-1)?.id}`;
+  const key = `${id}:${messages.at(-1)?.id}:${thread.deal?.status}`;
   if (key === drawn) return;
   drawn = key;
-  $('bubbles').innerHTML = messages.map(m => `<p class="${m.mine ? 'mine' : ''}">${m.offer ? `<b>Offer: ${rupees(m.offer)}</b>` : ''}${esc(m.body)}
+  $('dealBar').innerHTML = !thread.deal ? '' : `<b>Deal at ${rupees(thread.deal.price)}${per(thread.unit)}</b>${thread.deal.status === 'DONE' ? '<span>Handed over ✓</span>' : `<button data-done="${thread.deal.id}">Mark as handed over</button>`}`;
+  const offerBox = $('reply').elements.offer;
+  offerBox.hidden = !!thread.deal;
+  offerBox.placeholder = `Offer ₹${per(thread.unit)}`;
+  const last = messages.filter(m => m.offer).at(-1);
+  $('bubbles').innerHTML = messages.map(m => `<p class="${m.mine ? 'mine' : ''}">${esc(m.body)}${m.offer ? `<b>Offer: ${rupees(m.offer)}${per(thread.unit)}</b>` : ''}
+    ${m === last && !m.mine && !thread.deal && (thread.open || thread.example) ? `<button data-accept="${m.id}">Accept</button>` : ''}
     <small>${new Date(m.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></p>`).join('');
   $('bubbles').scrollTop = $('bubbles').scrollHeight;
+}
+async function openChat(id) {
+  state.thread = id;
+  if (location.hash !== '#messages') { jump = true; location.hash = 'messages'; return; }
+  await loadChat(); await loadThreads(); await refreshUser();
 }
 
 /* ---------- Signing in ---------- */
@@ -187,37 +310,37 @@ function setUser(user, unread = 0) {
   $('unread').hidden = !unread;
   $('unread').textContent = unread;
 }
-
 async function refreshUser() {
   try {
     const { user, unread } = await api('/me');
     setUser(user, unread);
-  } catch (error) {
-    if (error.status === 401) setUser(null);
-  }
+  } catch { /* offline for a moment: keep what we have */ }
 }
 
+let afterLogin = null; // what the person was about to do
+async function welcome({ user }) {
+  setUser(user);
+  $('login').close();
+  toast(user.kind === 'guest' ? 'You are in as a guest. Try sending an offer.' : `Hello ${user.name}.`);
+  const next = afterLogin;
+  afterLogin = null;
+  if (next) next(); else route();
+  refreshUser();
+  loadListings();
+}
 let googleReady;
-function showLogin() {
+function showLogin(next = null) {
+  afterLogin = next;
+  $('loginNote').textContent = '';
+  $('googleChoice').hidden = !state.clientId;
   $('login').showModal();
-  if (!state.clientId) {
-    $('loginNote').textContent = 'Sign-in is being set up. You can browse everything meanwhile.';
-    return;
-  }
+  if (!state.clientId) return;
   googleReady ||= new Promise((resolve, reject) => {
-    const script = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', onload: resolve, onerror: reject });
-    document.head.append(script);
+    document.head.append(Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', onload: resolve, onerror: reject }));
   }).then(() => google.accounts.id.initialize({
     client_id: state.clientId,
     callback: async ({ credential }) => {
-      try {
-        const { user } = await api('/login', 'POST', { credential });
-        setUser(user);
-        $('login').close();
-        await refreshUser();
-        toast(`Hello ${user.name}. You are signed in.`);
-        route();
-      } catch (error) { $('loginNote').textContent = error.message; } // a toast would hide behind the dialog
+      try { await welcome(await api('/login', 'POST', { credential })); } catch (error) { $('loginNote').textContent = error.message; } // a toast would hide behind the dialog
     }
   }));
   googleReady.then(() => google.accounts.id.renderButton($('google'), { theme: 'filled_blue', size: 'large', text: 'continue_with', shape: 'pill' }))
@@ -225,34 +348,44 @@ function showLogin() {
 }
 
 /* ---------- Which screen (from the address, so links and Back work) ---------- */
-let last = '';
+let jump = true; // scroll to the new screen after a press, but not after the Back button
 async function route() {
-  const [name, id] = location.hash.slice(1).split('=');
-  const fromItem = last === 'item'; // coming back from a post must not move the list
-  last = name;
-  if (name === 'item') return openItem(id);
+  const [, name, raw = ''] = /^#?([^=]*)=?(.*)$/.exec(location.hash);
+  let value = '';
+  try { value = decodeURIComponent(raw); } catch { /* a broken link: treat as empty */ }
+  const move = jump;
+  jump = false;
+  if (name === 'item') return openItem(value);
   if ($('item').open) $('item').close();
-  if (name === 'sell') {
-    history.replaceState(null, '', '#browse');
-    return state.user ? openPost() : showLogin();
+  if (name === 'post') {
+    history.replaceState(null, '', location.pathname);
+    return state.user ? openPost() : showLogin(() => openPost());
   }
   const wants = name === 'mine' || name === 'messages';
-  const screen = wants && state.user ? name : 'browse';
+  const screen = name === 'guide' || (wants && state.user) ? name : 'browse';
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== screen; });
   $('story').hidden = screen !== 'browse';
   if (wants && !state.user) showLogin();
-  if (screen !== 'browse') scrollTo(0, 0);
-  else if (name === 'browse' && !fromItem) $('browse').scrollIntoView();
+  if (move && screen !== 'browse') scrollTo({ top: 0, behavior: 'instant' });
+  else if (move && name === 'browse') $('browse').scrollIntoView();
+  else if (move && name === 'home') scrollTo(0, 0);
   try {
+    if (screen === 'guide') await showGuide(value);
     if (screen === 'mine') await loadMine();
-    if (screen === 'messages') { await loadThreads(); if (state.thread) await loadChat(); }
+    if (screen === 'messages') { await loadThreads(); if (state.thread) { await loadChat(); await loadThreads(); await refreshUser(); } }
   } catch (error) { toast(error.message); }
 }
 
 /* ---------- Clicks and forms ---------- */
 document.addEventListener('click', async e => {
-  const link = e.target.closest('a[href^="#"]');
-  if (link && link.hash === location.hash) { e.preventDefault(); route(); return; } // pressing the same link again still works
+  const a = e.target.closest('a[href^="#"]');
+  if (a) {
+    // We move between screens ourselves; the browser's own jump would fight with it.
+    e.preventDefault();
+    jump = true;
+    if (a.classList.contains('skip')) { $('browse').scrollIntoView(); $('search').elements.q.focus(); } else if (a.hash === location.hash) route(); else location.hash = a.hash;
+    return;
+  }
   const button = e.target.closest('button');
   if (!button || button.disabled || (button.form && button.type === 'submit')) return;
   const d = button.dataset;
@@ -261,14 +394,17 @@ document.addEventListener('click', async e => {
     if ('close' in d) button.closest('dialog').close();
     else if (button.id === 'motion') { localStorage.motion = 'on'; location.reload(); }
     else if (button.id === 'signin') showLogin();
-    else if (button.id === 'more') await loadListings(true);
+    else if (button.id === 'guest') {
+      try { await welcome(await api('/guest', 'POST', {})); } catch (error) { $('loginNote').textContent = error.message; }
+    } else if (button.id === 'more') await loadListings(true);
+    else if (button.id === 'print') print();
+    else if ('draft' in d) { const draft = state.draft; if (state.user) openPost(draft); else showLogin(() => openPost(draft)); }
     else if ('category' in d) {
       state.category = d.category;
       document.querySelectorAll('.chips button').forEach(b => b.setAttribute('aria-pressed', b === button));
       await loadListings();
     } else if (d.sold) {
       await api('/listings/' + d.sold, 'PATCH', { status: d.to });
-      if (d.to === 'SOLD') { burst(); toast('Sold. Nicely done.'); }
       await loadMine(); await loadListings();
     } else if (d.edit) openPost((await api('/listings/' + d.edit)).listing);
     else if (d.delete) {
@@ -277,10 +413,21 @@ document.addEventListener('click', async e => {
         await loadMine(); await loadListings();
         toast('Deleted.');
       }
-    } else if (d.thread) { state.thread = Number(d.thread); await loadChat(); await loadThreads(); await refreshUser(); }
+    } else if (d.report) {
+      if (!state.user) showLogin();
+      else {
+        try { await api(`/listings/${d.report}/report`, 'POST', {}); button.replaceWith('Thank you. Reported.'); } catch (error) { button.replaceWith(error.message); }
+      }
+    } else if (d.thread) await openChat(Number(d.thread));
+    else if (d.accept) {
+      await api(`/threads/${state.thread}/accept`, 'POST', { message: Number(d.accept) });
+      burst();
+      await loadChat(); await loadThreads(); await loadListings();
+    } else if (d.done) { await finishDeal(Number(d.done)); if (!$('messages').hidden) { await loadChat(); await loadThreads(); } }
+    else if (d.slip) openSlip(Number(d.slip));
     else if (button.id === 'signout') { await api('/logout', 'POST', {}); location.hash = ''; location.reload(); }
     else if (button.id === 'remove-account') {
-      if (confirm('Delete your account, your posts and your messages? This cannot be undone.')) {
+      if (confirm('Delete your account, your posts, your messages and your deals? This cannot be undone.')) {
         await api('/me', 'DELETE');
         location.hash = '';
         location.reload();
@@ -301,40 +448,54 @@ async function sending(form, work, failed = toast) {
 }
 
 document.addEventListener('submit', e => {
-  const form = e.target;
+  const form = e.target, values = () => Object.fromEntries(new FormData(form));
   e.preventDefault();
-  if (form.id === 'postForm') sending(form, async () => {
-    const body = Object.fromEntries(new FormData(form));
-    body.photos = shots;
-    const { id } = await api(state.editing ? '/listings/' + state.editing : '/listings', state.editing ? 'PUT' : 'POST', body);
+  if ('ask' in form.dataset) {
+    const { mode, q } = values(), next = link('guide', `${mode}/${q.trim()}`);
+    jump = true;
+    if (next === location.hash) route(); else location.hash = next;
+  } else if (form.id === 'postForm') sending(form, async () => {
+    const editing = state.editing;
+    const { id } = await api(editing ? '/listings/' + editing : '/listings', editing ? 'PUT' : 'POST', { ...values(), photos: shots });
+    localStorage.city = form.elements.city.value.trim();
     $('post').close();
-    toast(state.editing ? 'Saved.' : 'Posted. Here it is.');
-    if (!state.editing) burst();
+    toast(editing ? 'Saved.' : 'Posted. Look who fits.');
+    if (!editing) burst();
     await loadListings();
     if (!$('mine').hidden) await loadMine();
     location.hash = 'item=' + id;
   }, message => { $('postError').textContent = message; });
   else if (form.id === 'contact') {
-    if (!state.user) return showLogin(); // the post stays open underneath
-    sending(form, async () => {
-      const { thread } = await api(`/listings/${form.dataset.id}/messages`, 'POST', Object.fromEntries(new FormData(form)));
-      state.thread = thread;
-      location.hash = 'messages';
-      toast('Sent.');
+    const send = () => sending(form, async () => {
+      const { thread } = await api(`/listings/${form.dataset.id}/messages`, 'POST', values());
+      $('item').close();
+      await openChat(thread);
+      loadListings();
     }, message => { form.querySelector('.warn').textContent = message; });
+    if (state.user) send(); else showLogin(send); // the post and what was typed stay open underneath
   } else if (form.id === 'reply') sending(form, async () => {
-    await api(`/threads/${state.thread}/messages`, 'POST', Object.fromEntries(new FormData(form)));
+    await api(`/threads/${state.thread}/messages`, 'POST', values());
     form.reset();
     await loadChat();
+  });
+  else if (form.id === 'profile') sending(form, async () => {
+    state.user = (await api('/me', 'PATCH', values())).user;
+    toast('Saved.');
+    loadListings();
   });
   else if (form.id === 'search') loadListings();
 });
 
 let typing;
 $('search').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(loadListings, 250); });
-$('postForm').addEventListener('change', async e => {
-  if (e.target.name === 'kind') kindChanged();
-  if (e.target.name !== 'photos') return;
+document.querySelectorAll('.ask').forEach(f => f.addEventListener('change', () => modeChanged(f)));
+$('postForm').addEventListener('input', e => {
+  const f = $('postForm').elements;
+  if (e.target.name === 'material') guessed = false; // they chose: stop guessing
+  if (e.target.name === 'title' && guessed) f.material.value = Guide.find(f.title.value)[0]?.id || '';
+  postChanged();
+});
+$('postForm').elements.photos.addEventListener('change', async e => {
   $('postButton').disabled = true;
   try {
     shots = await Promise.all([...e.target.files].slice(0, 4).map(shrink));
@@ -342,6 +503,7 @@ $('postForm').addEventListener('change', async e => {
     $('postError').textContent = e.target.files.length > 4 ? 'Only the first 4 photos are used.' : '';
   } catch {
     shots = [];
+    $('previews').innerHTML = '';
     $('postError').textContent = 'One of those files is not a photo this browser can open.';
   } finally {
     $('postButton').disabled = false;
@@ -349,8 +511,10 @@ $('postForm').addEventListener('change', async e => {
 });
 $('item').addEventListener('close', () => {
   if (!location.hash.startsWith('#item=')) return;
-  history.replaceState(null, '', location.pathname);
-  last = '';
+  // Stay on the screen that is underneath, without moving it.
+  const under = document.querySelector('.screen:not([hidden])').id;
+  const guide = $('guide').querySelector('.ask').elements;
+  history.replaceState(null, '', under === 'browse' ? location.pathname : under === 'guide' ? link('guide', `${guide.mode.value}/${guide.q.value}`) : '#' + under);
 });
 addEventListener('hashchange', route);
 
@@ -364,8 +528,18 @@ setInterval(() => {
 (async () => {
   $('chips').innerHTML = [['', 'Everything'], ...Object.entries(LABELS)].map(([key, label]) =>
     `<button class="plain" data-category="${key}" aria-pressed="${!key}">${key ? picture(key) : ''}${label}</button>`).join('');
-  for (const [key, label] of Object.entries(LABELS)) $('postForm').elements.category.add(new Option(label, key));
-  try { state.clientId = (await api('/config')).googleClientId; } catch { /* browsing still works */ }
+  $('index').innerHTML = Object.entries(LABELS).map(([key, label]) => `<div class="topics"><h3>${picture(key)}${label}</h3><div>${Guide.ENTRIES.filter(e => e.category === key).map(e =>
+    `<a href="${link('guide', 'have/' + e.name)}">${esc(e.name)}</a>`).join('')}</div></div>`).join('');
+  $('cities').innerHTML = Cities.CITIES.map(c => `<option value="${c.name}">`).join('');
+  const f = $('postForm').elements;
+  f.material.add(new Option('Something else', ''));
+  for (const e of [...Guide.ENTRIES].sort((a, b) => a.name.localeCompare(b.name))) f.material.add(new Option(e.name, e.id));
+  for (const [key, label] of Object.entries(LABELS)) f.category.add(new Option(label, key));
+  try {
+    const config = await api('/config');
+    state.clientId = config.googleClientId;
+    $('demo').hidden = config.permanent;
+  } catch { /* browsing still works */ }
   await refreshUser();
   await Promise.all([loadListings(), route()]);
 })();
