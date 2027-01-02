@@ -6,6 +6,7 @@ const { match } = require('../match');
 const guide = require('../../public/guide.js');
 
 let db, server, base;
+const sent = []; // notices that would have gone out
 before(async () => {
   db = await openDatabase(process.env.TEST_DATABASE_URL);
   // Stands in for Google: the "credential" is just the person's name.
@@ -13,7 +14,7 @@ before(async () => {
     if (name === 'forged') throw new Error('bad token');
     return { sub: name, name, email: `${name}@example.test`, email_verified: true };
   };
-  server = createApp({ db, googleClientId: 'test', verifyGoogle }).listen(0);
+  server = createApp({ db, googleClientId: 'test', verifyGoogle, send: async (device, body) => { sent.push({ to: device.endpoint, ...JSON.parse(body) }); if (device.endpoint.endsWith('gone')) throw Object.assign(new Error(), { statusCode: 410 }); } }).listen(0);
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
 after(async () => { server.close(); await db.close(); });
@@ -24,7 +25,8 @@ async function call(path, { method = 'GET', body, as, type = 'application/json' 
   return { status: res.status, data, cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
 const post = (path, as, body = {}) => call(path, { method: 'POST', as, body });
-const login = async name => (await post('/login', null, { credential: name })).cookie;
+const google = (credential, { token = 't1', csrf = 't1' } = {}) => fetch(base + '/login/google', { method: 'POST', redirect: 'manual', headers: { Cookie: `g_csrf_token=${csrf}` }, body: new URLSearchParams({ credential, g_csrf_token: token }) });
+const login = async name => (await google(name)).headers.get('set-cookie').split(';')[0];
 const guest = async () => (await post('/guest')).cookie;
 const lathe = { kind: 'SELL', title: 'Lathe machine', material: 'workshop-machine', condition: 'Used', price: 100, quantity: 1, unit: 'piece', city: 'Pune' };
 const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
@@ -69,8 +71,12 @@ test('browsing needs no account; posting does', async () => {
   assert.ok((await call('/fits?title=slag&material=bf-slag&city=Ranchi')).data.matches.length);
   assert.equal((await post('/listings', null, lathe)).status, 401);
   assert.equal((await call('/me', { as: 'session=1.9999999999.forged' })).data.user, null);
-  assert.equal((await post('/login', null, { credential: 'forged' })).status, 401);
-  assert.equal((await call('/login', { method: 'POST', body: { credential: 'x' }, type: 'text/plain' })).status, 415);
+  for (const res of [await google('forged'), await google('asha', { token: 'other' }), await google('asha', { token: '', csrf: '' })]) {
+    assert.equal(res.headers.get('location'), '/?signin=failed');
+    assert.equal(res.headers.get('set-cookie'), null);
+  }
+  assert.equal((await google('asha')).headers.get('location'), '/');
+  assert.equal((await call('/guest', { method: 'POST', body: { a: 1 }, type: 'text/plain' })).status, 415);
 });
 
 test('post, search, photos, edit, delete, and only by the owner', async () => {
@@ -122,6 +128,15 @@ test('two people: private chat, offers, one deal, handed over', async () => {
   assert.equal((await post(`/deals/${deal.id}/done`, stranger)).status, 404);
   assert.equal((await post(`/deals/${deal.id}/done`, buyer)).status, 201);
   assert.equal((await call('/deals', { as: seller })).data.deals[0].status, 'DONE');
+  assert.equal((await call(`/listings/${id}`, { method: 'DELETE', as: seller })).status, 400, 'a post with a deal stays');
+  assert.equal((await post(`/deals/${deal.id}/rate`, stranger, { stars: 1 })).status, 404);
+  assert.equal((await post(`/deals/${deal.id}/rate`, buyer, { stars: 6 })).status, 400);
+  assert.equal((await post(`/deals/${deal.id}/rate`, buyer, { stars: 2 })).status, 201);
+  assert.equal((await post(`/deals/${deal.id}/rate`, buyer, { stars: 4, note: 'On time' })).status, 201, 'you may change your mind');
+  const sellerId = (await call('/me', { as: seller })).data.user.id;
+  const page = (await call(`/users/${sellerId}`)).data;
+  assert.deepEqual([page.user.stars, page.user.deals, page.notes.length, page.notes[0].note], [4, 1, 1, 'On time']);
+  assert.ok(!JSON.stringify(page).includes('@example.test'));
   assert.equal((await call('/me', { method: 'DELETE', as: buyer })).status, 200);
   assert.equal((await call('/threads', { as: seller })).data.threads.length, 1, 'deleting an account removes its chats');
 });
@@ -130,6 +145,8 @@ test('a guest can try everything with the examples, and stays out of sight', asy
   const me = await guest(), real = await login('kiran');
   const mine = (await post('/listings', me, { ...lathe, title: 'Guest lathe', photos: [jpeg] })).data.id;
   assert.equal((await call(`/listings/${mine}`, { as: me })).status, 200);
+  const guestId = (await call('/me', { as: me })).data.user.id;
+  assert.equal((await call(`/users/${guestId}`, { as: real })).status, 404);
   const photo = (await call(`/listings/${mine}`, { as: me })).data.photos[0];
   assert.equal((await call(`/listings/${mine}`, { as: real })).status, 404);
   assert.equal((await call(`/photos/${photo}`)).status, 404);
@@ -151,6 +168,29 @@ test('a guest can try everything with the examples, and stays out of sight', asy
   const sold = (await post(`/listings/${wanted.id}/messages`, me, { offer: 1150 })).data.thread;
   assert.equal((await call(`/threads/${sold}`, { as: me })).data.thread.deal.price, 1150);
   assert.equal((await call('/deals', { as: me })).data.deals.filter(d => d.selling).length, 1);
+});
+
+test('a new post alerts the people it fits, on the site and on their device', async () => {
+  const baker = await login('baker'), maker = await login('maker');
+  const device = end => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${end}`, keys: { p256dh: 'k', auth: 'a' } });
+  assert.equal((await post('/push', baker, { ...device('x'), endpoint: 'https://127.0.0.1/inside' })).status, 400, 'only real push services');
+  assert.equal((await post('/push', baker, device('baker'))).status, 201);
+  assert.equal((await post('/push', baker, device('gone'))).status, 201);
+  assert.match((await call('/push')).data.key, /^[\w-]{80,}$/);
+  await post('/listings', baker, { kind: 'WANT', title: 'Sawdust for bedding', material: 'sawdust', price: 10, quantity: 50, unit: 'kg', city: 'Indore', every: 'WEEK' });
+  const mine = { kind: 'SELL', title: 'Clean sawdust', material: 'sawdust', condition: 'Scrap', price: 8, quantity: 80, unit: 'kg', city: 'Indore', every: 'WEEK' };
+  assert.equal((await post('/listings', maker, { ...mine, every: 'DAILY' })).status, 400);
+  const { data: { id } } = await post('/listings', maker, mine);
+  assert.equal((await call('/me', { as: baker })).data.alerts, 1);
+  const { alerts } = (await call('/alerts', { as: baker })).data;
+  assert.deepEqual([alerts[0].id, alerts[0].mine], [id, 'Sawdust for bedding']);
+  assert.equal((await call('/me', { as: baker })).data.alerts, 0, 'seen');
+  assert.equal((await call('/alerts', { as: maker })).data.alerts.length, 0);
+  assert.ok((await call(`/listings/${id}`)).data.matches.some(m => m.reasons.includes('a steady supply')));
+  await post(`/listings/${id}/messages`, maker === baker ? null : baker, { body: 'Hello' });
+  await new Promise(r => setTimeout(r, 100));
+  assert.ok(sent.some(n => n.to.endsWith('baker') && n.url === `/#item=${id}`));
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM devices WHERE endpoint LIKE '%gone'")).rows[0].n, 0, 'dead devices are forgotten');
 });
 
 test('three reports hide a post; daily limits hold', async () => {

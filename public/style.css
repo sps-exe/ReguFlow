@@ -36,7 +36,7 @@ input, select, textarea { font: inherit; color: var(--ink); background: var(--pa
 body:has(#story:not([hidden])) > .top { position: absolute; top: 0; left: 0; right: 0; background: none; }
 .logo { font: 800 1.7rem var(--head); color: var(--ink); text-decoration: none; }
 .logo span { color: var(--rust); }
-#unread, .thread i { background: var(--rust); color: var(--paper); border-radius: 99px; padding: 0 .45rem; font-style: normal; font-size: .85rem; }
+#unread, #alerts, .thread i { background: var(--rust); color: var(--paper); border-radius: 99px; padding: 0 .45rem; font-style: normal; font-size: .85rem; }
 
 /* The story: a tall section whose picture stays on screen while you scroll. */
 #story { height: 430vh; position: relative; }
@@ -221,6 +221,16 @@ body:has(#demo:not([hidden])) { display: flex; flex-direction: column; }
 .trip.no { background: #fbd9cd; color: #8a2a0c; }
 
 /* My stuff */
+#mine h3 { margin-top: 1.75rem; }
+#alertList + p { margin-top: .9rem; }
+dialog .numbers { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.stars { color: #8a5a00; font-weight: 700; white-space: nowrap; }
+.note { border-left: 4px solid var(--yellow); padding-left: .75rem; }
+.rate { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem; }
+.rate .star { background: none; border: 0; box-shadow: none; padding: .2rem; font-size: 1.7rem; line-height: 1; color: #b8c4cf; }
+.rate .star.on, .rate:hover .star:not(:hover ~ .star), .rate .star:focus-visible { color: #e09a00; }
+.rate .star:not(:disabled):hover { box-shadow: none; transform: scale(1.2); }
+.numbers .when { font-size: 1.35rem; line-height: 2.2rem; }
 .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 1rem 0 2rem; }
 .numbers div { background: var(--green); color: var(--paper); border-radius: 18px; padding: 1rem 1.25rem; box-shadow: 0 5px 0 var(--ink); animation: pop .5s backwards; }
 .numbers div:nth-child(2) { background: var(--blue); animation-delay: .1s; }

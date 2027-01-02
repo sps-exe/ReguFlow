@@ -29,6 +29,20 @@ CREATE TABLE IF NOT EXISTS deals (
 CREATE TABLE IF NOT EXISTS reports (
   listing_id int NOT NULL REFERENCES listings ON DELETE CASCADE, user_id int NOT NULL REFERENCES users ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (listing_id, user_id));
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS every text NOT NULL DEFAULT 'ONCE';
+CREATE TABLE IF NOT EXISTS alerts (
+  user_id int NOT NULL REFERENCES users ON DELETE CASCADE, listing_id int NOT NULL REFERENCES listings ON DELETE CASCADE,
+  mine_id int NOT NULL REFERENCES listings ON DELETE CASCADE, score int NOT NULL, seen boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, listing_id));
+CREATE TABLE IF NOT EXISTS ratings (
+  deal_id int NOT NULL, from_id int NOT NULL REFERENCES users ON DELETE CASCADE, to_id int NOT NULL REFERENCES users ON DELETE CASCADE,
+  stars int NOT NULL CHECK (stars BETWEEN 1 AND 5), note text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (deal_id, from_id));
+CREATE TABLE IF NOT EXISTS devices (
+  endpoint text PRIMARY KEY, user_id int NOT NULL REFERENCES users ON DELETE CASCADE, keys jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS settings (name text PRIMARY KEY, value jsonb NOT NULL);
+CREATE INDEX IF NOT EXISTS ratings_to ON ratings (to_id);
+CREATE INDEX IF NOT EXISTS devices_user ON devices (user_id);
 CREATE INDEX IF NOT EXISTS listings_browse ON listings (status, category, created_at DESC);
 CREATE INDEX IF NOT EXISTS listings_owner ON listings (user_id);
 CREATE INDEX IF NOT EXISTS photos_listing ON photos (listing_id);
@@ -107,6 +121,8 @@ async function prepare(db) {
       [ids[who], kind, title, description, category, material, condition, price, quantity, unit, COMPANIES[who][2], String(i + 1)]);
     }
   });
+  await db.query(`UPDATE listings l SET every = CASE WHEN l.unit = 'tonne' THEN 'MONTH' ELSE 'WEEK' END FROM users u
+    WHERE u.id = l.user_id AND u.kind = 'example' AND l.unit <> 'piece' AND l.every = 'ONCE'`);
 }
 
 async function openDatabase(url) {

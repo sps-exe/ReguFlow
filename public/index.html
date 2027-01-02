@@ -19,7 +19,7 @@
       <a href="#guide">Guide</a>
       <a href="#browse">Browse</a>
       <a href="#messages" class="private" hidden>Messages <b id="unread" hidden></b></a>
-      <a href="#mine" class="private" hidden>My stuff</a>
+      <a href="#mine" class="private" hidden>My stuff <b id="alerts" hidden></b></a>
       <button class="plain" id="signin">Sign in</button>
       <a class="button" href="#post">+ Post</a>
     </nav>
@@ -129,6 +129,9 @@
     <section class="screen" id="mine" hidden>
       <h2>My stuff</h2>
       <div class="numbers" id="numbers"></div>
+      <h3>New matches</h3>
+      <div id="alertList"></div>
+      <p><button class="plain" id="push" hidden>Tell me even when this page is closed</button></p>
       <h3>My deals</h3>
       <div id="deals"></div>
       <h3>My posts</h3>
@@ -177,6 +180,7 @@
         <label class="have-only">Condition<select name="condition"><option>Used</option><option>Like new</option><option>New</option><option>Needs repair</option><option>Scrap</option></select></label>
         <label>Amount<input name="quantity" type="number" min="1" max="1000000000" value="1" required></label>
         <label>Counted in<select name="unit"><option>piece</option><option>kg</option><option>tonne</option><option>litre</option><option>metre</option><option>lot</option></select></label>
+        <label>How often<select name="every"><option value="ONCE">Just once</option><option value="WEEK">Every week</option><option value="MONTH">Every month</option></select></label>
         <label><span id="priceLabel">Price in ₹</span><input name="price" type="number" min="0" max="1000000000" placeholder="Empty: to discuss"></label>
         <label>City<input name="city" required maxlength="60" list="cities"></label>
       </div>
@@ -199,7 +203,7 @@
     </div>
     <div class="choice" id="googleChoice">
       <h3>A real business</h3>
-      <p>Post for everyone to see and talk to other businesses. We keep your Google name and email. Others only see your name.</p>
+      <p>Post for everyone to see and talk to other businesses. We keep your Google name and email. Others only see your name. <a href="/privacy.html">Privacy</a></p>
       <div id="google"></div>
     </div>
     <p class="warn" id="loginNote" role="alert"></p>
@@ -209,7 +213,7 @@
   <div id="toast" role="status"></div>
   <footer>
     <span>The guide is a starting point, not legal or safety advice. Test material and check the rules before you move it. ReguFlow does not handle money or transport.</span>
-    <a href="https://github.com/sps-exe/ReguFlow">Code on GitHub</a>
+    <span><a href="/privacy.html">Privacy</a> &nbsp; <a href="https://github.com/sps-exe/ReguFlow">Code on GitHub</a></span>
   </footer>
   <script src="/guide.js"></script>
   <script src="/cities.js"></script>

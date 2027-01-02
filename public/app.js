@@ -38,6 +38,10 @@ function burst(x = innerWidth / 2, y = innerHeight / 2) {
   }
 }
 
+const OFTEN = { ONCE: '', WEEK: 'every week', MONTH: 'every month' };
+const stars = n => n ? ` <span class="stars" role="img" aria-label="${n} out of 5 stars">★ ${n}</span>` : '';
+const who = l => l.owner_kind === 'guest' ? esc(l.owner) : `<a href="#who=${l.user_id}">${esc(l.owner)}</a>`;
+
 /* ---------- Cards ---------- */
 const priceOf = l => `${l.kind === 'WANT' && l.price !== null ? 'Pays ' : ''}${rupees(l.price)}${l.price !== null && per(l.unit) ? ` <small>${per(l.unit)}</small>` : ''}`;
 function card(l, i, mine) {
@@ -49,8 +53,8 @@ function card(l, i, mine) {
       <div class="inside">
         <p class="price">${priceOf(l)}</p>
         <h3>${esc(l.title)}</h3>
-        <p>${amount(l.quantity, esc(l.unit))}, ${esc(l.city)}</p>
-        ${mine ? (l.fits ? `<p class="fits">${l.fits} ${l.fits === 1 ? 'match' : 'matches'} now</p>` : '') : `<p>${esc(l.owner)}</p>`}
+        <p>${amount(l.quantity, esc(l.unit))}${OFTEN[l.every] ? ` ${OFTEN[l.every]}` : ''}, ${esc(l.city)}</p>
+        ${mine ? (l.fits ? `<p class="fits">${l.fits} ${l.fits === 1 ? 'match' : 'matches'} now</p>` : '') : `<p>${esc(l.owner)}${stars(l.stars)}</p>`}
       </div>
     </a>
     ${mine ? `<div class="actions">
@@ -94,7 +98,7 @@ function tripLine(trip) {
 }
 const matchList = matches => `<div class="matches">${matches.map((m, i) => `<a href="#item=${m.post.id}" style="--i:${i}">
   <div class="ring" style="--v:${m.score}">${m.score}%</div>
-  <span><b>${esc(m.post.title)}</b><small>${esc(m.post.owner)}, ${esc(m.post.city)}. ${priceOf(m.post)}</small><small>${esc(m.reasons.join(', '))}</small>${tripLine(m.trip)}</span></a>`).join('')}</div>`;
+  <span><b>${esc(m.post.title)}</b><small>${esc(m.post.owner)}${stars(m.post.stars)}, ${esc(m.post.city)}. ${priceOf(m.post)}</small><small>${esc(m.reasons.join(', '))}</small>${tripLine(m.trip)}</span></a>`).join('')}</div>`;
 
 /* ---------- The guide ---------- */
 const entryCard = e => `<div class="found">
@@ -155,9 +159,9 @@ async function openItem(id) {
       <div class="gallery">${photos.map(p => `<img src="/api/photos/${p}" alt="Photo of ${esc(l.title)}">`).join('') || picture(l.category)}</div>
       <p class="price">${priceOf(l)}</p>
       <h2 id="itemTitle">${esc(l.title)}</h2>
-      <p class="facts">${[selling ? 'Has it' : 'Needs it', LABELS[l.category], l.condition, amount(l.quantity, l.unit), l.city].filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('')}</p>
+      <p class="facts">${[selling ? 'Has it' : 'Needs it', LABELS[l.category], l.condition, `${amount(l.quantity, l.unit)} ${OFTEN[l.every]}`.trim(), l.city].filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('')}</p>
       <p class="words">${esc(l.description)}</p>
-      <p>From <b>${esc(l.owner)}</b>${l.business ? `, ${esc(l.business)}` : ''}${l.owner_kind === 'example' ? ' (example business, answers by itself)' : ''}</p>
+      <p>From <b>${who(l)}</b>${stars(l.stars)}${l.business ? `, ${esc(l.business)}` : ''}${l.owner_kind === 'example' ? ' (example business, answers by itself)' : ''}</p>
       ${entry?.controlled ? `<p class="rule">${esc(entry.controlled)}</p>` : ''}
       ${entry && selling ? `<p class="care"><b>Good for:</b> ${esc(entry.uses.map(u => u[0].toLowerCase()).join(', '))}. <a href="${link('guide', 'have/' + entry.name)}">See how</a></p>` : ''}
       ${own ? '<p><b>This is your post.</b></p>' : l.status === 'SOLD' ? '<p class="warn">Already gone.</p>'
@@ -169,6 +173,27 @@ async function openItem(id) {
           </form>`}
       ${matches.length ? `<h3>${selling ? 'Who needs this' : 'Who has this'}</h3>${matchList(matches)}` : ''}
       ${!own && l.owner_kind === 'google' ? `<p><button class="linklike" data-report="${l.id}">Report this post</button></p>` : ''}`;
+    $('item').scrollTop = 0;
+  } catch (error) {
+    $('itemBody').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+  }
+}
+
+/* ---------- A business ---------- */
+async function openWho(id) {
+  $('itemBody').innerHTML = '<p>Loading…</p>';
+  if (!$('item').open) $('item').showModal();
+  try {
+    const { user, notes, posts } = await api('/users/' + encodeURIComponent(id));
+    const since = new Date(user.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    $('itemBody').innerHTML = `<h2 id="itemTitle">${esc(user.name)}</h2>
+      <p>${[user.business, user.city].filter(Boolean).map(esc).join(', ') || 'No details yet'}</p>
+      ${user.kind === 'example' ? '<p class="care">A made-up business, so you can try ReguFlow. It answers by itself.</p>' : ''}
+      <div class="numbers"><div><strong>${user.stars ? '★ ' + user.stars : 'New'}</strong>${user.stars ? `from ${notes.length}${notes.length === 20 ? '+' : ''} rating${notes.length === 1 ? '' : 's'}` : 'no ratings yet'}</div><div><strong>${user.deals}</strong>handed over</div><div><strong class="when">${since}</strong>joined</div></div>
+      ${notes.length ? `<h3>What others said</h3>${notes.map(n => `<p class="note"><span class="stars">${'★'.repeat(n.stars)}</span> ${esc(n.note)} <small>${esc(n.name)}</small></p>`).join('')}` : ''}
+      <h3>Open posts</h3>
+      <div class="cards">${posts.map((l, i) => card(l, i)).join('') || '<p class="empty">Nothing open right now.</p>'}</div>`;
+    reveal($('itemBody'));
     $('item').scrollTop = 0;
   } catch (error) {
     $('itemBody').innerHTML = `<p class="empty">${esc(error.message)}</p>`;
@@ -205,7 +230,7 @@ function openPost(listing) {
   guessed = !listing?.id;
   $('previews').innerHTML = $('postError').textContent = '';
   const start = { city: state.user.city || localStorage.city || '', ...listing };
-  for (const name of ['kind', 'title', 'material', 'category', 'condition', 'price', 'quantity', 'unit', 'city', 'description']) {
+  for (const name of ['kind', 'title', 'material', 'category', 'condition', 'price', 'quantity', 'unit', 'every', 'city', 'description']) {
     if (start[name] !== undefined && start[name] !== null) form.elements[name].value = start[name];
   }
   $('postTitle').textContent = state.editing ? 'Edit your post' : 'Post something';
@@ -229,7 +254,7 @@ async function loadDeals() {
       <p>You ${d.selling ? 'give' : 'get'} ${amount(d.quantity, esc(d.unit))} at ${rupees(d.price)}${per(d.unit)}. ${d.selling ? 'To' : 'From'} <b>${esc(d.selling ? d.buyer : d.seller)}</b>.</p>
       <div class="road" style="--at:${d.status === 'DONE' ? 1 : 0}">${truckIcon}</div>
       <div class="steps"><span>Price agreed</span><span>Handed over${d.status === 'DONE' ? ' ✓' : ''}</span></div>
-      <div class="actions">${d.status === 'DONE' ? '' : `<button data-done="${d.id}">Mark as handed over</button>`}<button class="plain" data-slip="${d.id}">Handover slip</button><button class="plain" data-thread="${d.thread}">Open chat</button></div>
+      <div class="actions">${d.status === 'DONE' ? '' : `<button data-done="${d.id}">Mark as handed over</button>`}${d.status === 'DONE' ? `<span class="rate" role="group" aria-label="Rate ${esc(d.selling ? d.buyer : d.seller)}">${d.my_stars ? 'You gave' : 'How did it go?'} ${[1, 2, 3, 4, 5].map(n => `<button class="star${n <= d.my_stars ? ' on' : ''}" data-rate="${d.id}" data-stars="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</span>` : ''}<button class="plain" data-slip="${d.id}">Handover slip</button><button class="plain" data-thread="${d.thread}">Open chat</button></div>
     </article>`).join('') || '<p class="empty">No deals yet. Open a post and send an offer.</p>';
 }
 async function finishDeal(id) {
@@ -257,8 +282,30 @@ function openSlip(id) {
   $('slip').showModal();
 }
 
+/* Notices when the site is closed. Shown only where the browser can do it and has not been asked yet. */
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function turnOnPush() {
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Notices are blocked. You can allow them in the browser settings for this site.');
+  const worker = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  const { key } = await api('/push');
+  let device;
+  try {
+    device = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  } catch { throw new Error('This browser has its notice service switched off. In Brave: Settings, Privacy, "Use Google services for push messaging".'); }
+  await api('/push', 'POST', device.toJSON());
+  localStorage.push = state.user.id;
+}
+async function loadAlerts() {
+  const { alerts } = await api('/alerts');
+  $('alertList').innerHTML = alerts.length ? matchList(alerts.map(a => ({ post: a, score: a.score, reasons: [`fits your post "${a.mine}"`], trip: null })))
+    : '<p>When someone posts a thing that fits yours, it shows up here.</p>';
+  refreshUser(); // clears the badge
+  $('push').hidden = !canPush || state.user.kind !== 'google' || localStorage.push === String(state.user.id);
+}
+
 async function loadMine() {
-  const [{ listings }] = await Promise.all([api('/listings?mine=1'), loadDeals()]);
+  const [{ listings }] = await Promise.all([api('/listings?mine=1'), loadDeals(), loadAlerts()]);
   $('myListings').innerHTML = listings.map((l, i) => card(l, i, true)).join('') || '<p class="empty">You have not posted anything yet. Press + Post.</p>';
   reveal($('myListings'));
   for (const name of ['name', 'business', 'city']) $('profile').elements[name].value = state.user[name];
@@ -303,17 +350,19 @@ async function openChat(id) {
 }
 
 /* ---------- Signing in ---------- */
-function setUser(user, unread = 0) {
+function setUser(user, unread = 0, alerts = 0) {
   state.user = user;
   document.querySelectorAll('.private').forEach(a => { a.hidden = !user; });
   $('signin').hidden = !!user;
   $('unread').hidden = !unread;
   $('unread').textContent = unread;
+  $('alerts').hidden = !alerts;
+  $('alerts').textContent = alerts;
 }
 async function refreshUser() {
   try {
-    const { user, unread } = await api('/me');
-    setUser(user, unread);
+    const { user, unread, alerts } = await api('/me');
+    setUser(user, unread, alerts);
   } catch { /* offline for a moment: keep what we have */ }
 }
 
@@ -335,13 +384,13 @@ function showLogin(next = null) {
   $('googleChoice').hidden = !state.clientId;
   $('login').showModal();
   if (!state.clientId) return;
+  // Google takes over the page, so remember the place and what was typed.
+  const typed = $('item').open && $('contact');
+  sessionStorage.place = JSON.stringify({ hash: location.hash, draft: state.draft, posting: !!next && !typed, form: typed ? Object.fromEntries(new FormData(typed)) : null });
   googleReady ||= new Promise((resolve, reject) => {
     document.head.append(Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', onload: resolve, onerror: reject }));
   }).then(() => google.accounts.id.initialize({
-    client_id: state.clientId,
-    callback: async ({ credential }) => {
-      try { await welcome(await api('/login', 'POST', { credential })); } catch (error) { $('loginNote').textContent = error.message; } // a toast would hide behind the dialog
-    }
+    client_id: state.clientId, ux_mode: 'redirect', login_uri: location.origin + '/api/login/google' // a full page: phones often block the pop-up
   }));
   googleReady.then(() => google.accounts.id.renderButton($('google'), { theme: 'filled_blue', size: 'large', text: 'continue_with', shape: 'pill' }))
     .catch(() => { googleReady = null; $('loginNote').textContent = 'Could not reach Google. Check your connection and try again.'; });
@@ -356,6 +405,7 @@ async function route() {
   const move = jump;
   jump = false;
   if (name === 'item') return openItem(value);
+  if (name === 'who') return openWho(value);
   if ($('item').open) $('item').close();
   if (name === 'post') {
     history.replaceState(null, '', location.pathname);
@@ -423,6 +473,14 @@ document.addEventListener('click', async e => {
       await api(`/threads/${state.thread}/accept`, 'POST', { message: Number(d.accept) });
       burst();
       await loadChat(); await loadThreads(); await loadListings();
+    } else if (d.rate) {
+      await api(`/deals/${d.rate}/rate`, 'POST', { stars: Number(d.stars) });
+      await loadDeals();
+      toast('Thank you.');
+    } else if (button.id === 'push') {
+      await turnOnPush();
+      button.hidden = true;
+      toast('We will tell you, even when this page is closed.');
     } else if (d.done) { await finishDeal(Number(d.done)); if (!$('messages').hidden) { await loadChat(); await loadThreads(); } }
     else if (d.slip) openSlip(Number(d.slip));
     else if (button.id === 'signout') { await api('/logout', 'POST', {}); location.hash = ''; location.reload(); }
@@ -510,7 +568,7 @@ $('postForm').elements.photos.addEventListener('change', async e => {
   }
 });
 $('item').addEventListener('close', () => {
-  if (!location.hash.startsWith('#item=')) return;
+  if (!/^#(item|who)=/.test(location.hash)) return;
   // Stay on the screen that is underneath, without moving it.
   const under = document.querySelector('.screen:not([hidden])').id;
   const guide = $('guide').querySelector('.ask').elements;
@@ -541,5 +599,16 @@ setInterval(() => {
     $('demo').hidden = config.permanent;
   } catch { /* browsing still works */ }
   await refreshUser();
+  const params = new URLSearchParams(location.search), failed = params.get('signin') === 'failed';
+  let place = null;
+  try { place = JSON.parse(sessionStorage.place || 'null'); } catch { /* nothing remembered */ }
+  delete sessionStorage.place;
+  const back = place && (state.user || failed); // returning from Google
+  if (back || failed) history.replaceState(null, '', location.pathname + (place?.hash || ''));
   await Promise.all([loadListings(), route()]);
+  if (failed) { toast('Google sign-in did not finish. Please try again.'); return; }
+  if (!back) return;
+  toast(`Hello ${state.user.name}.`);
+  if (place.posting) openPost(place.draft || undefined);
+  else if (place.form && $('contact')) for (const name of ['body', 'offer']) $('contact').elements[name].value = place.form[name];
 })();

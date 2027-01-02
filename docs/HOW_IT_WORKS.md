@@ -30,6 +30,7 @@ A post that **has** something is compared with every post that **needs** somethi
 | 40 | Same kind, with a shared word in the title |
 | up to 25 | Distance, falling off with every km |
 | up to 15 | Enough of it |
+| +5 | Both sides want it regularly |
 | -25 | The truck costs more than the load |
 
 For machines the title must also share a word, because a lathe is no use to someone who needs a printing press.
@@ -48,7 +49,15 @@ Only the **newest** offer can be accepted, and only by the other side. Accepting
 
 Example businesses follow simple rules: they take an offer within 10% of their price, and answer any other with a counter-offer.
 
-## 5. Staying up for years
+After the handover each side can give 1 to 5 stars. Only ratings from signed-in businesses count, and deleting a post does not remove a rating. A post that has a deal cannot be deleted.
+
+## 5. Alerts
+
+When a signed-in business posts something, it is matched at once. Owners of posts that score 50 or more get an alert under *My stuff*. If they turned on notices, their browser shows one too, also for new messages and accepted offers.
+
+Notices use Web Push, which browser makers run for free. The server makes its own key on first use and keeps it in the database. It only calls the known push services.
+
+## 6. Staying up for years
 
 - If the database cannot be reached at start, the site runs in demo mode instead of going down. Restart it to try the database again.
 - Fonts and drawings are part of the project. Only the Google button comes from outside.

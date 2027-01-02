@@ -16,7 +16,9 @@ A classifieds site waits for a buyer who already knows what to search for. But a
 2. **Or say what you need:** "river sand". It shows leftovers that can do the same job.
 3. **See who fits,** with a score, the distance, and the truck's cost next to the value of the load.
 4. **Chat and make an offer.** One press accepts it.
-5. **Hand it over** with a printable slip. Your page adds up what you kept out of the dump.
+5. **Hand it over** with a printable slip, then rate each other. Your page adds up what you kept out of the dump.
+
+**You do not have to keep checking.** When someone posts a thing that fits yours, ReguFlow tells you, even when the site is closed if you allow it. Posts can be one-time, weekly or monthly, because factories make waste every week and buyers want a steady source.
 
 ![What cloth cuttings are good for, and who needs them now.](docs/guide.png)
 
@@ -32,6 +34,7 @@ A classifieds site waits for a buyer who already knows what to search for. But a
 | [`server/match.js`](server/match.js) | Who fits whom: same thing or a stand-in (60), distance (25), amount (15), minus 25 if the truck costs more than the load |
 | [`src/services/geolocation.js`](src/services/geolocation.js) | Distance and truck cost, from the team's first version |
 | [`server/server.js`](server/server.js) | Accounts, posts, photos, chat, offers, deals |
+| [`server/notices.js`](server/notices.js) | Notices that arrive when the site is closed |
 | [`server/db.js`](server/db.js) | Tables and example businesses, on Postgres |
 | [`public/`](public/) | The page: plain HTML, CSS and JavaScript, no framework, drawings made by hand in SVG |
 
@@ -62,7 +65,7 @@ Any free Node host works, with a free Postgres such as [Neon](https://neon.tech)
 | Variable | What it is |
 |---|---|
 | `DATABASE_URL` | Postgres connection string. Without it, or if it stops working, the site stays up in demo mode |
-| `GOOGLE_CLIENT_ID` | Google OAuth "Web application" client ID, with the site's address under *Authorised JavaScript origins*. Needs `DATABASE_URL` |
+| `GOOGLE_CLIENT_ID` | Google OAuth "Web application" client ID, with the site's address under *Authorised JavaScript origins* and `<site>/api/login/google` under *Authorised redirect URIs*. Needs `DATABASE_URL` |
 | `SESSION_SECRET` | Any long random text. Keeps people signed in after a restart |
 
 There are no paid services and no AI calls.

@@ -54,7 +54,9 @@ function match(post, other) {
     trip = { quantity, unit: have.unit, truck, value, worth: truck < value * 0.5 ? 'yes' : truck < value ? 'tight' : 'no' };
   }
   const tooFar = trip?.worth === 'no' ? 25 : 0; // the truck costs more than the goods
-  return { score: Math.round(fits[0] + near + amount - tooFar), reasons, km, trip };
+  const often = want.every && want.every !== 'ONCE', steady = often && have.every && have.every !== 'ONCE';
+  if (often) reasons.push(steady ? 'a steady supply' : 'one time only');
+  return { score: Math.min(100, Math.round(fits[0] + near + amount - tooFar + (steady ? 5 : 0))), reasons, km, trip };
 }
 
 const bestMatches = (post, others, limit) => others.map(o => ({ post: o, ...match(post, o) })).filter(m => m.score)

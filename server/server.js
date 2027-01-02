@@ -4,6 +4,7 @@ const express = require('express');
 const { openDatabase } = require('./db');
 const { bestMatches } = require('./match');
 const guide = require('../public/guide.js');
+const { openNotices } = require('./notices');
 
 const CATEGORIES = Object.keys(guide.CATEGORIES);
 const CONDITIONS = ['New', 'Like new', 'Used', 'Needs repair', 'Scrap'];
@@ -11,6 +12,7 @@ const UNITS = ['piece', 'kg', 'tonne', 'litre', 'metre', 'lot'];
 const MAX_PHOTOS = 4, MAX_PHOTO_BYTES = 600_000, MAX_ALL_PHOTOS = 300_000_000, MAX_NUMBER = 1_000_000_000;
 const LIMITS = { google: { posts: 10, messages: 200 }, guest: { posts: 3, messages: 40 } };
 const GUESTS_PER_ADDRESS = 10, GUESTS_AT_ONCE = 500;
+const EVERY = ['ONCE', 'WEEK', 'MONTH'], GOOD_MATCH = 50;
 const REPORTS_TO_HIDE = 3, PAGE = 24, DAY = 24 * 3600, MONTH = 30 * DAY;
 
 class Problem extends Error {
@@ -52,7 +54,8 @@ function listingFields(body) {
     whole(body.price, 'price', 0, false),
     whole(body.quantity ?? 1, 'amount', 1),
     oneOf(body.unit ?? 'piece', UNITS, 'unit'),
-    text(body.city, 'city', 60)
+    text(body.city, 'city', 60),
+    oneOf(body.every ?? 'ONCE', EVERY, 'how often')
   ];
 }
 
@@ -68,13 +71,16 @@ function readPhotos(list = []) {
   });
 }
 
-const CARD = `l.id, l.kind, l.title, l.category, l.material, l.condition, l.price, l.quantity, l.unit, l.city, l.status, l.created_at,
+// Guests are anonymous, so only ratings from signed-in businesses count.
+const STARS = `(SELECT round(avg(g.stars), 1)::float FROM ratings g JOIN users f ON f.id = g.from_id WHERE g.to_id = u.id AND f.kind = 'google') AS stars`;
+const CARD = `l.id, l.kind, l.title, l.category, l.material, l.condition, l.price, l.quantity, l.unit, l.every, l.city, l.status, l.created_at, ${STARS},
   l.user_id, u.name AS owner, u.business, u.kind AS owner_kind, (SELECT min(p.id) FROM photos p WHERE p.listing_id = l.id) AS photo`;
 const FROM = 'FROM listings l JOIN users u ON u.id = l.user_id';
 /* Guests are anonymous, so their posts are shown only to themselves. Posts reported by several people are hidden too. `$n` is the viewer. */
 const visibleTo = n => `(l.user_id = $${n} OR (u.kind <> 'guest' AND (SELECT count(*) FROM reports r WHERE r.listing_id = l.id) < ${REPORTS_TO_HIDE}))`;
 
-function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).toString('hex'), verifyGoogle, production = false }) {
+function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).toString('hex'), verifyGoogle, production = false, send }) {
+  const notices = openNotices(db, send);
   if (!verifyGoogle && googleClientId && db.permanent) { // without a lasting database, accounts would vanish; offer guests only
     const { OAuth2Client } = require('google-auth-library');
     const client = new OAuth2Client(googleClientId);
@@ -83,9 +89,9 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
 
   const sign = value => crypto.createHmac('sha256', secret).update(value).digest('base64url');
   const cookie = (value, age) => `session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${production ? '; Secure' : ''}`;
-  const start = (res, user) => {
+  const signInAs = (res, user) => {
     const value = `${user.id}.${Math.floor(Date.now() / 1000) + MONTH}`;
-    res.set('Set-Cookie', cookie(`${value}.${sign(value)}`, MONTH)).status(201).json({ user });
+    return res.set('Set-Cookie', cookie(`${value}.${sign(value)}`, MONTH));
   };
   const viewer = req => {
     const [id, expires, mac] = (/(?:^|;\s*)session=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '').split('.');
@@ -108,6 +114,18 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     next();
   });
   app.use(express.static(path.join(__dirname, '../public')));
+
+  /* Google sends the browser back here with a form, from its own site. The token must match the cookie its script set on ours. */
+  app.post('/api/login/google', express.urlencoded({ extended: false, limit: '20kb' }), async (req, res) => {
+    try {
+      const token = /(?:^|;\s*)g_csrf_token=([^;]+)/.exec(req.headers.cookie || '')?.[1];
+      if (!token || token !== req.body.g_csrf_token) throw new Problem('The sign-in did not start here.');
+      signInAs(res, await googleUser(req.body.credential)).redirect(303, '/');
+    } catch (error) {
+      if (!(error instanceof Problem)) console.error(error);
+      res.redirect(303, '/?signin=failed');
+    }
+  });
 
   // Posting a JSON body from another website needs a CORS preflight, which we never allow. This blocks forged requests.
   app.use('/api', (req, res, next) => {
@@ -156,15 +174,15 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
   app.get('/api/config', (req, res) => res.json({ googleClientId: verifyGoogle ? googleClientId : '', permanent: db.permanent }));
 
   /* ---------- Accounts ---------- */
-  app.post('/api/login', route(async (req, res) => {
+  const googleUser = async credential => {
     if (!verifyGoogle) throw new Problem('Google sign-in is not switched on here. You can try it as a guest.', 503);
     let who;
-    try { who = await verifyGoogle(String(req.body.credential)); } catch { throw new Problem('Google did not confirm that sign-in. Try again.', 401); }
+    try { who = await verifyGoogle(String(credential)); } catch { throw new Problem('Google did not confirm that sign-in. Try again.', 401); }
     if (!who?.sub || !who.email_verified) throw new Problem('Your Google email is not verified.', 401);
     const { rows } = await db.query(`INSERT INTO users (kind, google_sub, name, email) VALUES ('google', $1, $2, $3)
       ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email RETURNING ${USER}`, [who.sub, (who.name || 'Member').slice(0, 80), who.email]);
-    start(res, rows[0]);
-  }));
+    return rows[0];
+  };
 
   const guestsFrom = new Map(); // address -> how many today
   let today = 0;
@@ -178,14 +196,14 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     if (n >= GUESTS_AT_ONCE) throw new Problem('Too many guests right now. Try again later.', 429);
     guestsFrom.set(req.ip, count + 1);
     const { rows } = await db.query(`INSERT INTO users (kind, name, business) VALUES ('guest', 'You (guest)', 'Trying ReguFlow') RETURNING ${USER}`);
-    start(res, rows[0]);
+    signInAs(res, rows[0]).status(201).json({ user: rows[0] });
   }));
   app.post('/api/logout', (req, res) => res.set('Set-Cookie', cookie('', 0)).json({}));
   app.get('/api/me', route(async (req, res) => {
     const user = (await db.query(`SELECT ${USER} FROM users WHERE id = $1`, [viewer(req)])).rows[0] || null;
-    const { rows } = user ? await db.query(`SELECT count(*)::int AS unread FROM messages m JOIN threads t ON t.id = m.thread_id JOIN listings l ON l.id = t.listing_id
-      WHERE NOT m.seen AND m.sender_id <> $1 AND (t.asker_id = $1 OR l.user_id = $1)`, [user.id]) : { rows: [{ unread: 0 }] };
-    res.json({ user, unread: rows[0].unread });
+    const { rows } = user ? await db.query(`SELECT (SELECT count(*)::int FROM alerts WHERE user_id = $1 AND NOT seen) AS alerts, count(*)::int AS unread FROM messages m JOIN threads t ON t.id = m.thread_id JOIN listings l ON l.id = t.listing_id
+      WHERE NOT m.seen AND m.sender_id <> $1 AND (t.asker_id = $1 OR l.user_id = $1)`, [user.id]) : { rows: [{ unread: 0, alerts: 0 }] };
+    res.json({ user, unread: rows[0].unread, alerts: rows[0].alerts });
   }));
   app.patch('/api/me', signedIn(async (req, res) => {
     const values = [text(req.body.name, 'name', 80), text(req.body.business, 'kind of business', 60, false), text(req.body.city, 'city', 60, false)];
@@ -202,7 +220,7 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     const kind = req.query.kind === 'WANT' ? 'WANT' : 'SELL';
     const title = text(req.query.title, 'name of the thing', 80);
     const entry = guide.byId(req.query.material);
-    const post = { kind, title, material: entry?.id || null, category: entry?.category || null, city: text(req.query.city, 'city', 60, false), quantity: 1, unit: null };
+    const post = { kind, title, material: entry?.id || null, category: entry?.category || null, every: 'ONCE', city: text(req.query.city, 'city', 60, false), quantity: 1, unit: null };
     res.json({ matches: bestMatches(post, await openPosts(opposite(kind), viewer(req)), 6) });
   }));
 
@@ -248,16 +266,55 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     res.json({ listing, photos, matches: bestMatches(listing, others, 4) });
   }));
 
+  /* A new post wakes up everyone it fits, so they do not have to come back and look. */
+  const tellMatches = async (id, me) => {
+    const post = await readable(id, me);
+    const others = (await openPosts(opposite(post.kind), me)).filter(o => o.owner_kind === 'google' && o.user_id !== me);
+    const told = new Set();
+    for (const m of bestMatches(post, others, 50)) {
+      if (m.score < GOOD_MATCH || told.has(m.post.user_id)) continue;
+      told.add(m.post.user_id);
+      await db.query('INSERT INTO alerts (user_id, listing_id, mine_id, score) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [m.post.user_id, id, m.post.id, m.score]);
+      notices.tell(m.post.user_id, `New match for "${m.post.title}"`, `${post.title}, ${post.city}`, `/#item=${id}`);
+    }
+  };
+  app.get('/api/alerts', signedIn(async (req, res) => {
+    const { rows } = await db.query(`SELECT x.score, x.seen, mine.title AS mine, ${CARD} FROM alerts x JOIN listings l ON l.id = x.listing_id JOIN users u ON u.id = l.user_id
+      JOIN listings mine ON mine.id = x.mine_id WHERE x.user_id = $1 AND l.status = 'OPEN' AND ${visibleTo(1)} ORDER BY x.created_at DESC LIMIT 20`, [req.user.id]);
+    await db.query('UPDATE alerts SET seen = true WHERE user_id = $1 AND NOT seen', [req.user.id]);
+    res.json({ alerts: rows });
+  }));
+  app.get('/api/push', route(async (req, res) => res.json({ key: await notices.publicKey() })));
+  app.post('/api/push', signedIn(async (req, res) => {
+    if (!await notices.addDevice(req.user.id, req.body)) throw new Problem('This browser cannot receive notices.');
+    res.status(201).json({});
+  }));
+
+  /* ---------- A business, as others see it ---------- */
+  app.get('/api/users/:id', route(async (req, res) => {
+    const me = viewer(req), id = idOf(req.params.id);
+    const user = (await db.query(`SELECT u.id, u.kind, u.name, u.business, u.city, u.created_at, ${STARS},
+      (SELECT count(*)::int FROM deals d JOIN threads t ON t.id = d.thread_id JOIN listings l ON l.id = t.listing_id JOIN users a ON a.id = t.asker_id
+        WHERE d.status = 'DONE' AND a.kind = 'google' AND u.id IN (t.asker_id, l.user_id)) AS deals
+      FROM users u WHERE u.id = $1 AND (u.kind <> 'guest' OR u.id = $2)`, [id, me])).rows[0];
+    if (!user) throw new Problem('Not found.', 404);
+    const { rows: notes } = await db.query(`SELECT g.stars, g.note, g.created_at, f.name FROM ratings g JOIN users f ON f.id = g.from_id
+      WHERE g.to_id = $1 AND f.kind = 'google' ORDER BY g.created_at DESC LIMIT 20`, [id]);
+    const { rows: posts } = await db.query(`SELECT ${CARD} ${FROM} WHERE l.user_id = $2 AND l.status = 'OPEN' AND ${visibleTo(1)} ORDER BY l.created_at DESC LIMIT 12`, [me, id]);
+    res.json({ user, notes, posts });
+  }));
+
   app.post('/api/listings', signedIn(async (req, res) => {
     const fields = listingFields(req.body), photos = readPhotos(req.body.photos);
     await underLimit('listings', 'user_id', req.user, LIMITS[req.user.kind].posts, 'That is enough posts for one day. Try again tomorrow.');
     await roomFor(photos);
     const id = await db.tx(async tx => {
-      const { rows } = await tx.query(`INSERT INTO listings (user_id,kind,title,description,category,material,condition,price,quantity,unit,city)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [req.user.id, ...fields]);
+      const { rows } = await tx.query(`INSERT INTO listings (user_id,kind,title,description,category,material,condition,price,quantity,unit,city,every)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [req.user.id, ...fields]);
       await addPhotos(tx, rows[0].id, photos);
       return rows[0].id;
     });
+    if (req.user.kind === 'google') await tellMatches(id, req.user.id);
     res.status(201).json({ id });
   }));
 
@@ -266,7 +323,7 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     const fields = listingFields(req.body), photos = readPhotos(req.body.photos);
     await roomFor(photos);
     await db.tx(async tx => {
-      await tx.query(`UPDATE listings SET kind=$2,title=$3,description=$4,category=$5,material=$6,condition=$7,price=$8,quantity=$9,unit=$10,city=$11 WHERE id=$1`, [id, ...fields]);
+      await tx.query(`UPDATE listings SET kind=$2,title=$3,description=$4,category=$5,material=$6,condition=$7,price=$8,quantity=$9,unit=$10,city=$11,every=$12 WHERE id=$1`, [id, ...fields]);
       if (photos.length) { // new photos replace the old ones; none sent keeps them
         await tx.query('DELETE FROM photos WHERE listing_id = $1', [id]);
         await addPhotos(tx, id, photos);
@@ -283,6 +340,8 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
 
   app.delete('/api/listings/:id', signedIn(async (req, res) => {
     const { id } = await ownListing(req);
+    const { rows } = await db.query('SELECT 1 FROM deals d JOIN threads t ON t.id = d.thread_id WHERE t.listing_id = $1 LIMIT 1', [id]);
+    if (rows[0]) throw new Problem('This post has a deal, so it stays in both records.');
     await db.query('DELETE FROM listings WHERE id = $1', [id]);
     res.json({});
   }));
@@ -343,10 +402,15 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     }
     return addMessage(thread.id, thread.owner_id, `That is too ${selling ? 'low' : 'high'} for us. We can do this price:`, limit);
   }
+  const tellOther = (req, thread, body) => {
+    const to = thread.asker_id === req.user.id ? { id: thread.owner_id, kind: thread.owner_kind } : { id: thread.asker_id };
+    if (to.kind !== 'example') notices.tell(to.id, `${req.user.name} about "${thread.title}"`, body.slice(0, 120), '/#messages');
+  };
   const speak = async (req, thread, [message, offer]) => {
     if (offer !== null && thread.deal_id) throw new Problem('You already agreed a price.');
     await underLimit('messages', 'sender_id', req.user, LIMITS[req.user.kind].messages, 'That is enough messages for one day.');
     await addMessage(thread.id, req.user.id, message, offer);
+    tellOther(req, thread, offer === null ? message : `Offers ${rupees(offer)}${thread.unit === 'piece' ? '' : ` a ${thread.unit}`}. ${message}`);
     if (thread.owner_kind === 'example') await exampleReply(thread, offer);
   };
 
@@ -393,12 +457,14 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     if (!last || last.id !== Number(req.body.message) || last.sender_id === req.user.id) throw new Problem('That offer is no longer the latest one.');
     await makeDeal(thread, last.offer);
     await addMessage(thread.id, req.user.id, `I accept ${rupees(last.offer)}.`);
+    tellOther(req, thread, `Accepted ${rupees(last.offer)}. It is a deal.`);
     res.status(201).json({});
   }));
 
   const DEAL = `SELECT d.id, d.price, d.quantity, d.unit, d.status, d.created_at, d.done_at, t.id AS thread, l.title, l.material, l.category, l.city,
     CASE WHEN l.kind = 'SELL' THEN o.name ELSE a.name END AS seller, CASE WHEN l.kind = 'SELL' THEN a.name ELSE o.name END AS buyer,
-    ((l.kind = 'SELL') = (l.user_id = $1)) AS selling
+    ((l.kind = 'SELL') = (l.user_id = $1)) AS selling, l.every, CASE WHEN l.user_id = $1 THEN t.asker_id ELSE l.user_id END AS other_id,
+    (SELECT g.stars FROM ratings g WHERE g.deal_id = d.id AND g.from_id = $1) AS my_stars
     FROM deals d JOIN threads t ON t.id = d.thread_id JOIN listings l ON l.id = t.listing_id JOIN users a ON a.id = t.asker_id JOIN users o ON o.id = l.user_id
     WHERE $1 IN (t.asker_id, l.user_id)`;
   app.get('/api/deals', signedIn(async (req, res) => {
@@ -408,6 +474,15 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
     const deal = (await db.query(`${DEAL} AND d.id = $2`, [req.user.id, idOf(req.params.id)])).rows[0];
     if (!deal) throw new Problem('Not found.', 404);
     await db.query("UPDATE deals SET status = 'DONE', done_at = now() WHERE id = $1 AND status = 'AGREED'", [deal.id]);
+    res.status(201).json({});
+  }));
+  app.post('/api/deals/:id/rate', signedIn(async (req, res) => {
+    const stars = whole(req.body.stars, 'number of stars', 1), note = text(req.body.note, 'note', 200, false);
+    if (stars > 5) throw new Problem('Five stars is the most.');
+    const deal = (await db.query(`${DEAL} AND d.id = $2 AND d.status = 'DONE'`, [req.user.id, idOf(req.params.id)])).rows[0];
+    if (!deal) throw new Problem('You can rate a deal once it is handed over.', 404);
+    await db.query(`INSERT INTO ratings (deal_id, from_id, to_id, stars, note) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (deal_id, from_id) DO UPDATE SET stars = excluded.stars, note = excluded.note`, [deal.id, req.user.id, deal.other_id, stars, note]);
     res.status(201).json({});
   }));
 
