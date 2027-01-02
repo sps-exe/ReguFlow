@@ -1,29 +1,18 @@
 {
-  "name": "symbiolink-server",
-  "version": "1.0.0",
-  "description": "SymbioLink B2B Industrial Byproduct Exchange & ESG Impact Engine (Viksit Bharat 2026)",
+  "name": "reguflow-server",
+  "version": "2.0.0",
+  "description": "ReguFlow web app: resale marketplace with Google sign-in, photos, wanted posts, matching and chat",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "seed": "node seed.js",
-    "test": "node test/member2.test.js"
+    "test": "node --test test/app.test.js"
   },
-  "keywords": [
-    "circular-economy",
-    "industrial-symbiosis",
-    "b2b-exchange",
-    "esg",
-    "sebi-brsr",
-    "scope-3"
-  ],
-  "author": "Member 2 - Backend Logistics & Impact Analytics Lead",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "mongoose": "^9.13.6",
-    "phenix-reguflow": "file:.."
+    "@electric-sql/pglite": "^0.6.4",
+    "express": "^4.22.3",
+    "google-auth-library": "^11.4.1",
+    "pg": "^8.23.1"
   }
 }

@@ -1,4 +1,4 @@
-/* The road trip at the top of the page. Scroll position alone decides where the truck is. */
+/* The story at the top of the page. Scroll position alone decides what happens. */
 (() => {
   const el = id => document.getElementById(id);
   const story = el('story'), stage = story.querySelector('.stage'), scene = el('scene');
@@ -7,77 +7,102 @@
   const clamp = v => Math.min(1, Math.max(0, v));
   const part = (p, from, to) => clamp((p - from) / (to - from));
   const ease = t => t * t * (3 - 2 * t);
-  const ROAD = 2600; // length of the trip in drawing units
+  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i)).join('');
+  const ROAD = 2400; // length of the trip in drawing units
 
   /* ---------- Scenery, made once ---------- */
-  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i)).join('');
-  el('clouds').innerHTML = many(14, i => `<g transform="translate(${-900 + i * 270} ${40 + (i * 53) % 110})"><path class="cloud" style="animation-delay:-${i * 3}s" d="M0 30a22 22 0 0 1 30-20a30 30 0 0 1 52 4a20 20 0 0 1 8 38H12A14 14 0 0 1 0 30z" fill="#fff" opacity=".85"/></g>`);
-  el('hills').innerHTML = many(12, i => `<path d="M${-1300 + i * 330} 430q${190 + (i % 3) * 30} ${-220 - (i % 4) * 35} 420 0z" fill="${i % 2 ? '#8fbf9f' : '#a9d0ac'}"/>`);
+  const windows = (x, y, cols, rows, fill) => many(cols * rows, i => `<rect x="${x + (i % cols) * 22}" y="${y + Math.floor(i / cols) * 26}" width="11" height="14" rx="2" fill="${(i * 7) % 5 ? fill : '#ffe9a0'}"/>`);
+  el('clouds').innerHTML = many(14, i => `<g transform="translate(${-900 + i * 270} ${30 + (i * 53) % 100})"><path class="cloud" style="animation-delay:-${i * 3}s" d="M0 30a22 22 0 0 1 30-20a30 30 0 0 1 52 4a20 20 0 0 1 8 38H12A14 14 0 0 1 0 30z" fill="#fff" opacity=".9"/></g>`);
+  // Far off: factories and a city in a pale blue haze.
+  el('far').innerHTML = many(9, i => {
+    const x = -1200 + i * 420;
+    return `<g transform="translate(${x} 430)" fill="#a9c9e0"><path d="M0 0v-90l45 28v-28l45 28v-28l45 28V0z"/><path d="M150 0v-170h16V0zM176 0v-140h14V0z"/><path d="M205 0v-120h46V0zM258 0v-185h40V0zM305 0v-100h58V0z"/><path d="M370 0q6-44 22-52t22 0l6 52z"/></g>`;
+  });
   el('mid').innerHTML =
-    many(7, i => `<g transform="translate(${-260 + i * 330} ${270 + (i % 2) * 22})"><path d="M-4 0h8l5 160h-18z" fill="#fff"/><g class="spin" style="animation-duration:${3 + (i % 3)}s">${many(3, k => `<path d="M0 0q16-36 2-86q-14 46-2 86z" fill="#fff" transform="rotate(${k * 120})"/>`)}</g><circle r="7" fill="#16324f"/></g>`)
-    + many(26, i => `<g transform="translate(${-900 + i * 173 + (i % 3) * 30} ${418 - (i % 2) * 6}) scale(${0.7 + (i % 4) * 0.12})"><path d="M-4 0v-20h8v20z" fill="#8a5a3b"/><circle class="sway" cy="-38" r="24" fill="${i % 2 ? '#1d7047' : '#2f8f5b'}"/></g>`)
-    + many(5, i => `<path class="bird" style="animation-delay:-${i * 0.3}s" d="M${180 + i * 310} ${150 + (i % 3) * 30}q10-10 20 0q10-10 20 0" fill="none" stroke="#16324f" stroke-width="3"/>`);
-  el('signs').innerHTML = [[600, '40 km'], [1300, '25 km'], [2050, '10 km']].map(([x, text]) =>
-    `<g transform="translate(${x} 430)"><path d="M-3 0v-60h6v60z" fill="#16324f"/><rect x="-55" y="-100" width="110" height="44" rx="8" fill="#1d7047" stroke="#fff" stroke-width="3"/><text y="-70" text-anchor="middle" font-size="22" fill="#fff">${text}</text></g>`).join('');
-  const rock = i => `<path class="chunk" d="M-11 6l4-13l12-4l8 10l-6 10z" fill="${i % 2 ? '#6b6f76' : '#8a8f97'}" stroke="#16324f" stroke-width="2" opacity="0"/>`;
-  el('chunks').innerHTML = many(7, rock);
-  const chunks = [...el('chunks').children];
-  const wheels = [...document.querySelectorAll('.wheel')];
-  const floors = [...document.querySelectorAll('.floor')];
+    many(10, i => {
+      const h = 90 + (i * 37) % 70, colour = ['#6f9bbd', '#86aeca', '#5f8aae'][i % 3];
+      return `<g transform="translate(${-900 + i * 340} 430)"><rect y="${-h}" width="104" height="${h}" rx="4" fill="${colour}"/><rect x="-5" y="${-h - 8}" width="114" height="10" rx="3" fill="#4a718f"/>${windows(12, -h + 14, 4, Math.floor((h - 30) / 26), '#dcecf7')}</g>`;
+    })
+    + many(30, i => `<g transform="translate(${-980 + i * 128 + (i % 3) * 26} 430) scale(${0.75 + (i % 4) * 0.13})"><path d="M-4 0v-24h8v24z" fill="#7a4f33"/><g class="sway"><circle cy="-42" r="22" fill="#2f8f5b"/><circle cx="-12" cy="-32" r="15" fill="#1d7047"/><circle cx="12" cy="-34" r="14" fill="#3aa56c"/></g></g>`)
+    + many(5, i => `<path class="bird" style="animation-delay:-${i * 0.3}s" d="M${120 + i * 330} ${120 + (i % 3) * 30}q10-10 20 0q10-10 20 0" fill="none" stroke="#16324f" stroke-width="3" stroke-linecap="round"/>`);
 
-  /* Throw rocks along an arc from one point to another; t runs 0 to 1. */
-  function toss(t, [x1, y1], [x2, y2]) {
-    chunks.forEach((c, i) => {
-      const u = clamp(t * 2 - i * 0.16);
-      c.setAttribute('opacity', u > 0 && u < 1 ? 1 : 0);
-      c.setAttribute('transform', `translate(${x1 + (x2 - x1) * u} ${y1 + (y2 - y1) * u - Math.sin(u * Math.PI) * 110}) rotate(${u * 420})`);
-    });
-  }
+  // The new homes at the end of the road, and street lamps along the way.
+  const home = (x, body, roof, extra) => `<g transform="translate(${ROAD + x} 430)" stroke="#16324f" stroke-width="3" stroke-linejoin="round"><path d="M-56 0v-92h112V0z" fill="${body}"/>${roof}${extra}</g>`;
+  const panes = '<path d="M-40-74h28v28h-28zM12-74h28v28H12z" fill="#ffe9a0"/><path d="M-12 0v-34h24V0z" fill="#8a5a3b"/>';
+  el('places').innerHTML =
+    many(9, i => `<g transform="translate(${-500 + i * 310} 430)"><path d="M-3 0v-112q0-14 18-14h10" fill="none" stroke="#31465c" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="-122" r="7" fill="#ffe9a0"/></g>`)
+    + home(-228, '#8fb3c9', '<path d="M-60-92v-34l40 22v-22l40 22v-22l40 34z" fill="#31465c"/>', panes)
+    + home(-96, '#fff3dc', '<path d="M-66-92L0-140l66 48z" fill="#c2441f"/>', panes)
+    + home(36, '#f4b183', '<path d="M-60-92h120v-14H-60z" fill="#1a63a8"/>', panes)
+    + home(168, '#cfe6d2', '<path d="M-62-92l8-24H54l8 24z" fill="#1d7047"/>', panes);
+
+  /* ---------- The truck's wheels and its cargo ---------- */
+  const WHEELS = [-220, -144, 104, 198];
+  el('wheels').innerHTML = WHEELS.map(x => `<g class="wheel"><circle cx="${x}" cy="452" r="28" fill="#131c27"/><circle cx="${x}" cy="452" r="22" fill="none" stroke="#3a4a5e" stroke-width="3"/><circle cx="${x}" cy="452" r="14" fill="url(#chrome)"/>${many(6, i => `<circle cx="${x + 8.5 * Math.cos(i * Math.PI / 3)}" cy="${452 + 8.5 * Math.sin(i * Math.PI / 3)}" r="2.4" fill="#31465c"/>`)}<circle cx="${x}" cy="452" r="3.5" fill="#31465c"/></g>`).join('');
+  const wheels = [...el('wheels').children];
+
+  // Each thing waits in the air, drops onto the truck, rides, then rises above its new home.
+  const CARGO = [
+    { art: 'machines', name: 'lathe', wait: -215, deck: -228, home: -228 },
+    { art: 'kitchen', name: 'fridge', wait: -95, deck: -160, home: -96 },
+    { art: 'furniture', name: 'sofa', wait: 28, deck: -88, home: 36 },
+    { art: 'vehicles', name: 'bicycle', wait: 160, deck: 8, home: 168 }
+  ];
+  const tag = (kind, label, colour) => `<g class="${kind}" transform="translate(0 -122)"><g><rect x="-44" y="-18" width="88" height="30" rx="15" fill="${colour}" stroke="#16324f" stroke-width="3"/><text y="3" text-anchor="middle" font-size="16" fill="${kind === 'sale' ? '#16324f' : '#fff'}">${label}</text></g></g>`;
+  el('cargo').innerHTML = CARGO.map((c, i) => `<g><g class="hover" style="animation-delay:-${i * 0.5}s"><g class="jiggle">${THINGS[c.art]}</g>${tag('sale', 'For sale', '#ffc531')}${tag('sold', 'Sold ✓', '#1d7047')}</g></g>`).join('');
+  const things = [...el('cargo').children];
 
   let done = false;
   function draw(p) {
-    const load = part(p, 0.04, 0.2), drive = ease(part(p, 0.22, 0.72)), unload = part(p, 0.74, 0.88);
+    const drive = ease(part(p, 0.34, 0.7));
     const truck = drive * ROAD;
-    // Look a little left at the start (the steel plant) and right at the end (the cement plant).
-    const camera = truck - 90 * (1 - part(p, 0.2, 0.35)) + 150 * part(p, 0.62, 0.74);
+    const camera = truck - 20;
+    const moved = truck + ease(part(p, 0.9, 1)) * 900; // once empty, the truck drives off
     el('world').setAttribute('transform', `translate(${-camera} 0)`);
-    el('hills').setAttribute('transform', `translate(${-camera * 0.2} 0)`);
-    el('clouds').setAttribute('transform', `translate(${-camera * 0.1} 0)`);
-    el('mid').setAttribute('transform', `translate(${-camera * 0.5} 0)`);
-    el('truck').setAttribute('transform', `translate(${truck} 0)`);
-    wheels.forEach(w => w.setAttribute('transform', `rotate(${truck * 3 % 360} ${w.dataset.x} 459)`));
-    el('truck').classList.toggle('driving', drive > 0 && drive < 1);
-    el('load').style.transform = `scale(${load * (1 - unload)})`;
-    el('pile').style.transform = `scale(${1 - load * 0.7})`;
-    if (unload > 0) toss(unload, [truck - 45, 380], [ROAD + 162, 300]);
-    else toss(load, [-190, 390], [-45, 390]);
-    floors.forEach((f, i) => f.classList.toggle('up', unload > 0.15 + i * 0.2));
-    stage.style.setProperty('--clear', `${Math.round(p * 100)}%`);
-    el('smoke').setAttribute('opacity', 1 - p * 0.75);
+    el('far').setAttribute('transform', `translate(${-camera * 0.18} 0)`);
+    el('clouds').setAttribute('transform', `translate(${-camera * 0.08} 0)`);
+    el('mid').setAttribute('transform', `translate(${-camera * 0.45} 0)`);
+    el('truck').setAttribute('transform', `translate(${moved} 0)`);
+    wheels.forEach((w, i) => w.setAttribute('transform', `rotate(${moved * 2.05 % 360} ${WHEELS[i]} 452)`));
+    scene.classList.toggle('driving', (drive > 0 && drive < 1) || (p > 0.9 && p < 1));
 
-    const end = p > 0.9;
-    scene.classList.toggle('won', end);
-    el('co2').textContent = Math.round(400 * part(p, 0.74, 0.93));
-    if (end && !done && !still() && p < 1.01) window.burst?.(innerWidth / 2, innerHeight * 0.45);
+    let loading = null;
+    things.forEach((thing, i) => {
+      const c = CARGO[i];
+      const on = ease(part(p, 0.05 + i * 0.06, 0.13 + i * 0.06));
+      const off = ease(part(p, 0.72 + i * 0.04, 0.8 + i * 0.04));
+      if (on > 0 && on < 1) loading = c.name;
+      // from waiting spot -> truck bed -> above the new home, along an arc
+      const x = off ? truck + c.deck + (c.home - c.deck) * off : on < 1 ? c.wait + (c.deck - c.wait) * on : truck + c.deck;
+      const y = off ? 408 - 138 * off - Math.sin(off * Math.PI) * 70 : 270 + 138 * on - Math.sin(on * Math.PI) * 60;
+      thing.setAttribute('transform', `translate(${x} ${y}) scale(.9)`);
+      thing.classList.toggle('waiting', on === 0 || off === 1);
+      thing.classList.toggle('forSale', on === 0);
+      thing.classList.toggle('isSold', off === 1);
+    });
+
+    const end = p > 0.92;
+    if (end && !done && !still()) window.burst?.(innerWidth / 2, innerHeight * 0.55);
     done = end;
 
-    const step = p < 0.2 ? 0 : p < 0.45 ? 1 : p < 0.74 ? 2 : 3;
+    const step = p < 0.2 ? 0 : p < 0.45 ? 1 : p < 0.72 ? 2 : 3;
     captions.forEach((c, i) => c.classList.toggle('on', i === step));
-    el('hudText').textContent = p < 0.04 ? 'Scroll to load the truck' : load < 1 ? 'Loading slag…'
-      : drive < 1 ? `${Math.round(49 * (1 - drive))} km to go` : unload < 1 ? 'Unloading…' : 'Delivered!';
+    el('hudText').textContent = p < 0.05 ? 'Scroll to load the truck' : loading ? `Loading the ${loading}…`
+      : drive <= 0 ? 'Loading…' : drive < 1 ? 'On the way…' : p < 0.92 ? 'Delivering…' : 'All four have new owners!';
     el('hudBar').style.width = `${p * 100}%`;
   }
 
   /* Fit the drawing: wide screens see more road, phones see it bigger. */
   function fit() {
     const box = scene.getBoundingClientRect();
-    const w = Math.max(560, 520 * box.width / Math.max(1, box.height));
+    if (!box.height) return;
+    const w = Math.max(580, 520 * box.width / box.height);
     scene.setAttribute('viewBox', `${-w / 2} 0 ${w} 520`);
-    el('sun').setAttribute('transform', `translate(${w / 2 - 90} 80)`);
+    el('sun').setAttribute('transform', `translate(${w / 2 - 95} 90)`);
   }
 
-  const target = () => still() ? 1 : clamp(-story.getBoundingClientRect().top / (story.offsetHeight - innerHeight));
-  let shown = target(), frame = 0;
+  const target = () => still() ? 0.34 : clamp(-story.getBoundingClientRect().top / (story.offsetHeight - innerHeight));
+  let shown = 0, frame = 0;
   function tick() {
     const goal = target();
     shown += (goal - shown) * 0.14;
@@ -85,9 +110,11 @@
     draw(shown);
     frame = shown === goal ? 0 : requestAnimationFrame(tick);
   }
-  const wake = () => { frame ||= requestAnimationFrame(tick); };
+  const wake = () => { if (!story.hidden) frame ||= requestAnimationFrame(tick); };
   addEventListener('scroll', wake, { passive: true });
   addEventListener('resize', () => { fit(); draw(shown); });
+  new ResizeObserver(() => { fit(); wake(); }).observe(scene); // also when the story comes back after another screen
   fit();
+  shown = target();
   draw(shown);
 })();
