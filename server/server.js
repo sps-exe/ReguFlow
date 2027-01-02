@@ -96,7 +96,7 @@ function createApp({ db, googleClientId = '', secret = crypto.randomBytes(32).to
 
   const app = express();
   app.disable('x-powered-by');
-  if (production) app.set('trust proxy', 1); // Render puts one proxy in front
+  if (production) app.set('trust proxy', 3); // on Render: visitor, Cloudflare, Render's own proxies
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',

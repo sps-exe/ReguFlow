@@ -62,6 +62,8 @@ const EXAMPLES = [
 
 function connect(url) {
   if (!url) {
+    // Optimising PGlite's code needs about 1 GB for a moment; free hosts stop at 512 MB. Without that step it peaks near 300 MB.
+    require('v8').setFlagsFromString('--liftoff-only');
     const { PGlite } = require('@electric-sql/pglite');
     const lite = new PGlite();
     return { permanent: false, query: (s, p) => lite.query(s, p), exec: s => lite.exec(s), tx: work => lite.transaction(work), close: () => lite.close() };
